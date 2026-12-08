@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:;">
+  <title>Console Browser</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <button id="focus-sink" aria-hidden="true" tabindex="-1"></button>
+
+  <header id="chrome">
+    <div id="tabstrip">
+      <div id="tabstrip-tabs"></div>
+      <button class="ts-new" data-nav data-action="newtab" title="New tab">+</button>
+    </div>
+    <div id="toolbar">
+      <button class="tb-btn" data-nav data-action="back" title="Back">&#x2190;</button>
+      <button class="tb-btn" data-nav data-action="forward" title="Forward">&#x2192;</button>
+      <button class="tb-btn" data-nav data-action="reload" title="Reload">&#x21BB;</button>
+      <button id="address" data-nav data-action="address">
+        <span id="lock" class="lock" hidden>&#x1F512;&#xFE0E;</span>
+        <span id="address-text">Search or enter web address</span>
+      </button>
+      <button class="tb-btn" data-nav data-action="fav" id="fav-btn" title="Add to favorites">&#x2606;</button>
+      <button class="tb-btn" data-nav data-action="hub" title="Favorites">&#x2261;</button>
+      <button class="tb-btn" data-nav data-action="menu" title="Settings and more">&#x22EF;</button>
+    </div>
+    <div id="loading" hidden></div>
+  </header>
+
+  <main id="stage">
+    <!-- Start page (new tab) -->
+    <section class="internal" id="start-page" hidden>
+      <div class="start-inner">
+        <h1>Where to next?</h1>
+        <button id="start-search" data-nav data-action="address">Search or enter web address</button>
+        <h2>Top sites</h2>
+        <div id="tiles"></div>
+      </div>
+    </section>
+
+    <!-- Welcome / controller guide -->
+    <section class="internal" id="welcome-page" hidden>
+      <h1>Surf the web with your controller</h1>
+      <p class="sub">Meet Console Browser</p>
+      <svg id="pad" viewBox="0 44 1200 506" aria-label="Controller layout">
+        <defs>
+          <marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5"><circle cx="5" cy="5" r="4" fill="#fff"/></marker>
+        </defs>
+        <!-- triggers + bumpers -->
+        <rect x="430" y="118" width="90" height="34" rx="12" class="part"/>
+        <rect x="680" y="118" width="90" height="34" rx="12" class="part"/>
+        <rect x="420" y="160" width="130" height="24" rx="12" class="part"/>
+        <rect x="650" y="160" width="130" height="24" rx="12" class="part"/>
+        <!-- body -->
+        <path class="body" d="M470 188 C520 174 560 184 600 184 C640 184 680 174 730 188 C790 204 815 250 830 320 C850 410 872 482 842 514 C812 546 770 522 745 482 C725 450 700 432 660 432 L540 432 C500 432 475 450 455 482 C430 522 388 546 358 514 C328 482 350 410 370 320 C385 250 410 204 470 188 Z"/>
+        <circle cx="600" cy="228" r="22" class="hole"/>
+        <!-- sticks -->
+        <circle cx="480" cy="282" r="42" class="hole"/><circle cx="480" cy="282" r="28" class="part"/>
+        <circle cx="664" cy="372" r="38" class="hole"/><circle cx="664" cy="372" r="25" class="part"/>
+        <!-- d-pad -->
+        <path class="part" d="M538 338 h24 v22 h22 v24 h-22 v22 h-24 v-22 h-22 v-24 h22 z"/>
+        <!-- view / menu -->
+        <circle cx="560" cy="282" r="12" class="part"/><circle cx="640" cy="282" r="12" class="part"/>
+        <!-- face buttons -->
+        <circle cx="728" cy="246" r="18" class="face"/><text x="728" y="253" class="btxt">Y</text>
+        <circle cx="694" cy="282" r="18" class="face"/><text x="694" y="289" class="btxt">X</text>
+        <circle cx="762" cy="282" r="18" class="face"/><text x="762" y="289" class="btxt">B</text>
+        <circle cx="728" cy="318" r="18" class="face"/><text x="728" y="325" class="btxt">A</text>
+
+        <!-- labels: top -->
+        <text x="440" y="70" class="lbl mid">Cycle tabs left</text>
+        <polyline class="lead" points="440,82 485,160" marker-end="url(#dot)"/>
+        <text x="760" y="70" class="lbl mid">Cycle tabs right</text>
+        <polyline class="lead" points="760,82 715,160" marker-end="url(#dot)"/>
+        <!-- left column -->
+        <text x="330" y="142" class="lbl end">Zoom out</text>
+        <polyline class="lead" points="340,135 430,135" marker-end="url(#dot)"/>
+        <text x="330" y="212" class="lbl end">Full screen on/off</text>
+        <polyline class="lead" points="340,205 545,205 558,268" marker-end="url(#dot)"/>
+        <text x="330" y="290" class="lbl end">Move cursor</text>
+        <polyline class="lead" points="340,283 438,283" marker-end="url(#dot)"/>
+        <text x="330" y="372" class="lbl end">Move focus / scroll</text>
+        <polyline class="lead" points="340,365 518,365" marker-end="url(#dot)"/>
+        <text x="330" y="452" class="lbl end">Right-click menu</text>
+        <polyline class="lead" points="340,445 620,445 620,300 678,288" marker-end="url(#dot)"/>
+        <!-- right column -->
+        <text x="870" y="142" class="lbl">Zoom in</text>
+        <polyline class="lead" points="860,135 770,135" marker-end="url(#dot)"/>
+        <text x="870" y="212" class="lbl">Menu</text>
+        <polyline class="lead" points="860,205 655,205 642,268" marker-end="url(#dot)"/>
+        <text x="870" y="253" class="lbl">Address bar</text>
+        <polyline class="lead" points="860,246 746,246" marker-end="url(#dot)"/>
+        <text x="870" y="290" class="lbl">Back</text>
+        <polyline class="lead" points="860,283 780,283" marker-end="url(#dot)"/>
+        <text x="870" y="327" class="lbl">Select</text>
+        <polyline class="lead" points="860,320 746,320" marker-end="url(#dot)"/>
+        <text x="870" y="380" class="lbl">Scroll</text>
+        <polyline class="lead" points="860,373 702,373" marker-end="url(#dot)"/>
+      </svg>
+      <p class="keys">No controller? Arrows move, Enter selects, Esc goes back, F6 address bar, F3 menu, F11 full screen, [ ] switch tabs.</p>
+      <button id="welcome-go" data-nav data-action="start">Get started</button>
+    </section>
+
+    <div id="views"></div>
+    <div id="cursor" hidden></div>
+  </main>
+
+  <footer id="hints"></footer>
+
+  <!-- Menu ("...") -->
+  <div class="overlay side" id="menu-overlay" data-layer="menu" hidden>
+    <div class="panel">
+      <button data-nav data-action="newtab">New tab</button>
+      <button data-nav data-action="closetab">Close tab</button>
+      <button data-nav data-action="fav">Add to favorites</button>
+      <button data-nav data-action="zoomreset">Reset zoom</button>
+      <button data-nav data-action="fullscreen" id="menu-fullscreen">Full screen on/off</button>
+      <button data-nav data-action="welcome">Controller guide</button>
+      <button data-nav data-action="quit">Exit</button>
+    </div>
+  </div>
+
+  <!-- Favorites hub -->
+  <div class="overlay side" id="hub-overlay" data-layer="hub" hidden>
+    <div class="panel">
+      <h3>Favorites</h3>
+      <div id="hub-list"></div>
+    </div>
+  </div>
+
+  <!-- Right-click menu -->
+  <div class="overlay ctx" id="ctx-overlay" data-layer="ctx" hidden>
+    <div class="panel" id="ctx-panel"></div>
+  </div>
+
+  <!-- On-screen keyboard -->
+  <div class="overlay" id="osk-overlay" data-layer="osk" hidden>
+    <div class="osk-panel">
+      <div id="osk-label">Search or enter web address</div>
+      <div id="osk-input"><span id="osk-text"></span><span class="caret"></span></div>
+      <div id="osk-keys"></div>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

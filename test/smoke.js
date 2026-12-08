@@ -1,0 +1,45 @@
+// Dev-only smoke test: boots the real app, drives it through the shell's
+// logical-button API, and writes screenshots + a JSON report.
+const { app, BrowserWindow } = require('electron');
+const fs = require('fs'), path = require('path');
+const OUT = process.env.OUT || '/tmp/cb-smoke';
+fs.mkdirSync(OUT, { recursive: true });
+app.on('browser-window-created', (_e, win) => {
+  win.webContents.on('console-message', (e) => console.log('[shell]', e.message));
+  win.webContents.once('did-finish-load', async () => {
+    const wc = win.webContents, js = c => wc.executeJavaScript(`try{${c}}catch(e){'ERR '+e.stack}`).then(r=>{ if(typeof r==='string'&&r.startsWith('ERR')) throw new Error(c+' -> '+r); return r; });
+    wc.on('console-message', (e) => console.log('[shell]', e.message));
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const shot = async n => fs.writeFileSync(path.join(OUT, n + '.png'), (await wc.capturePage()).toPNG());
+    const report = {};
+    try {
+      await wait(800); await shot('1-welcome');
+      report.firstTabs = await js(`state.tabs.map(t=>t.page)`);
+      await js(`press('RB')`); await wait(300); await shot('2-start');
+      await js(`press('Y')`); await wait(300);
+      await js(`'localhost:8765/page.html'.split('').forEach(c=>oskKey(c))`); await wait(200); await shot('3-osk');
+      await js(`oskKey('{enter}')`); await wait(2500);
+      report.url = await js(`activeTab().url`);
+      await js(`state.cursor={x:200,y:65}; placeCursor(); press('A')`); await wait(800);
+      report.overlayAfterClick = await js(`state.overlay`);
+      await js(`'hello'.split('').forEach(c=>oskKey(c))`); await wait(300);
+      report.pageValue = await js(`activeTab().view.executeJavaScript('q.value')`);
+      await js(`oskKey('{enter}')`); await wait(800);
+      report.title = await js(`activeTab().view.getTitle()`);
+      await js(`for(let i=0;i<10;i++) pageScroll(0,100)`); await wait(800);
+      report.scrollY = await js(`activeTab().view.executeJavaScript('scrollY')`);
+      await js(`press('RT'); press('RT')`); await wait(500);
+      report.zoom = await js(`activeTab().zoom`);
+      await shot('4-page');
+      await js(`state.cursor={x:700,y:300}; placeCursor(); press('X')`); await wait(800);
+      report.ctxOverlay = await js(`state.overlay`); await shot('5-ctx');
+      await js(`press('B'); press('MENU')`); await wait(300); await shot('6-menu');
+      await js(`press('B')`); await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
+      report.barFocused = await js(`focused && focused.id`); await shot('7-bar');
+    } catch (e) { report.error = String(e.stack || e); }
+    fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+    app.quit();
+  });
+});
+process.argv.push('--windowed');
+require('../src/main.js');

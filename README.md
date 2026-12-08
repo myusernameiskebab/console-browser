@@ -1,0 +1,62 @@
+# Console Browser (prototype)
+
+A controller-first, couch-readable web browser inspired by the console browsing
+experience, for **Windows and Linux**, built on Chromium via **Electron**.
+
+## Run
+
+Needs Node.js 20+.
+
+```bash
+npm install
+npm start               # fullscreen
+npm run start:windowed  # in a window (handy while developing)
+npm run start:kiosk     # kiosk mode: fullscreen, no way to leave except Menu > Exit
+```
+
+Plug in an Xbox (or any XInput / "standard mapping") controller and press any
+button so Chromium exposes it.
+
+## Controls
+
+| Controller | What it does | Keyboard fallback |
+|---|---|---|
+| Left stick | Move the cursor on web pages, move focus in menus. Push past the top of the page to reach the toolbar and tabs | – |
+| D-pad | Move focus between buttons/tiles (on pages: up/down scroll) | Arrow keys |
+| A | Select / click | Enter |
+| B | Back / close | Esc |
+| X | Right-click menu on pages; close a focused tab; remove a focused favorite; backspace on keyboard | – |
+| Y | Address bar; space on keyboard | F6 |
+| LT / RT | Zoom out / in (LT is Shift on the keyboard) | `-` / `=` |
+| Right stick | Scroll | – |
+| LB / RB | Previous / next tab | `[` / `]` |
+| View | Full screen on/off | F11 |
+| Menu | Menu; Enter on keyboard | F3 |
+
+Clicking a text field on a web page opens the on-screen keyboard automatically.
+
+## Package installers
+
+```bash
+npm run dist:linux   # AppImage + .deb  (run on Linux)
+npm run dist:win     # NSIS installer + portable .exe  (run on Windows)
+```
+
+## How it works
+
+- `src/main.js` – Electron main process: one fullscreen/kiosk window, locks down
+  every `<webview>` (no Node, sandboxed), turns pop-ups into new tabs.
+- `src/shell/` – the console UI: home screen, tabs, spatial focus navigation,
+  Gamepad API polling loop, virtual cursor (sends real mouse events into the
+  page), on-screen keyboard.
+- Pages render in `<webview>` tags so the cursor, keyboard and tab switcher can
+  draw on top of them.
+- `test/smoke.js` – drives the real app headlessly and writes screenshots:
+  `npx electron test/smoke.js --windowed` (serve `test/` on port 8765 first).
+
+## Known gaps (prototype)
+
+- Not yet tested with a physical controller on Windows/Linux.
+- No history, downloads UI, settings page or per-site zoom yet.
+- Default search engine is DuckDuckGo (`SEARCH_URL` in `src/shell/app.js`).
+- DRM video (Netflix etc.) needs Widevine, which stock Electron doesn't ship.

@@ -1,0 +1,40 @@
+{
+  "name": "console-browser",
+  "productName": "Console Browser",
+  "version": "0.1.0",
+  "description": "Controller-first, couch-friendly browser built on Chromium (Electron). Prototype.",
+  "main": "src/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "start:windowed": "electron . --windowed",
+    "start:kiosk": "electron . --kiosk",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "dev.consolebrowser.app",
+    "productName": "Console Browser",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}
