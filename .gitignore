@@ -1,2 +1,5 @@
 node_modules/
 dist/
+web-ext-artifacts/
+firefox/profile/
+firefox/extension/config.json

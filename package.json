@@ -1,40 +1,17 @@
 {
   "name": "console-browser",
   "productName": "Console Browser",
-  "version": "0.1.0",
-  "description": "Controller-first, couch-friendly browser built on Chromium (Electron). Prototype.",
-  "main": "src/main.js",
+  "version": "0.2.0",
+  "description": "Controller-first, couch-friendly browser built on Firefox: console-style UI, gamepad cursor, on-screen keyboard. Firefox extensions work natively.",
   "license": "MIT",
   "scripts": {
-    "start": "electron .",
-    "start:windowed": "electron . --windowed",
-    "start:kiosk": "electron . --kiosk",
-    "dist:linux": "electron-builder --linux AppImage deb",
-    "dist:win": "electron-builder --win nsis portable"
+    "start": "node scripts/launch.mjs",
+    "start:windowed": "node scripts/launch.mjs --windowed",
+    "lint": "web-ext lint --source-dir firefox/extension",
+    "build": "web-ext build --source-dir firefox/extension --overwrite-dest"
   },
-  "build": {
-    "appId": "dev.consolebrowser.app",
-    "productName": "Console Browser",
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Network"
-    },
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    }
+  "dependencies": {
+    "web-ext": "^10.9.0"
   },
-  "devDependencies": {
-    "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
-  }
+  "type": "module"
 }

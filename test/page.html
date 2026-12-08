@@ -1,4 +1,8 @@
-<!doctype html><title>Test Page</title><body style="font-size:30px">
-<form id="f" onsubmit="event.preventDefault(); document.title='submitted:'+q.value"><input id="q" name="q" style="font-size:30px;width:600px;margin:40px"></form>
+<!doctype html><title>Test Page</title>
+<body style="font-size:28px;margin:40px">
+<p id="para">The quick brown fox jumps over the lazy dog and keeps running far away.</p>
+<a id="lnk" href="#clicked" style="display:inline-block;padding:10px">A link</a>
+<form id="f" onsubmit="event.preventDefault(); document.title='submitted:'+q.value"><input id="q" name="q" style="font-size:28px;width:500px"></form>
+<select id="s" style="font-size:28px;margin-top:20px"><option>One</option><option>Two</option><option>Three</option></select>
 <div style="height:4000px;background:linear-gradient(#fff,#88f)">long</div>
-<script>addEventListener('click',e=>document.body.dataset.clicked=e.clientX+','+e.clientY)</script>
+</body>
