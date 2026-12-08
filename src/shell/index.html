@@ -213,6 +213,13 @@
   </div>
 
   <!-- On-screen keyboard -->
+  <div class="overlay" id="entry-overlay" data-layer="entry" hidden>
+    <div class="panel" id="entry-panel">
+      <label id="entry-label" for="entry-input"></label>
+      <input id="entry-input" type="text" autocomplete="off" spellcheck="false">
+      <p class="entry-hint">Enter to confirm · Esc to cancel</p>
+    </div>
+  </div>
   <div class="overlay" id="osk-overlay" data-layer="osk" hidden>
     <div class="osk-panel">
       <div class="osk-head">

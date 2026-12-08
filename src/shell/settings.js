@@ -54,7 +54,7 @@ const SETTINGS_CATEGORIES = [
 const SETTINGS_GROUPS = {
   'Privacy and security': ['Tracking protection', 'Browsing data', 'History', 'Additional protections', 'HTTPS-Only Mode', 'Proxy', 'Deceptive content and dangerous software', 'Certificates'],
   'Search': ['', 'Additional search engines', 'Search suggestions'],
-  'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media', 'Performance'],
+  'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media'],
 };
 const SETTINGS_GROUP_NOTES = {
   'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Console Browser blocks known trackers as you browse.',

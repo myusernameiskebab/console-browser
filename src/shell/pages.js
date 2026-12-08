@@ -168,17 +168,12 @@ function settingsRows(cat) {
     case 'Tabs and browsing':
       at('Keyboard shortcuts');
       for (const [k, v] of [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+L / F6', 'Address bar'], ['Ctrl+H / Ctrl+J', 'History / Downloads'], ['Ctrl+,', 'Settings'], ['F11', 'Full screen'], ['[ and ]', 'Previous / next tab']]) act(k, v, () => {});
-      at('Performance');
-      act('Use recommended performance settings', settings.hwAccel === 'auto' ? 'On' : 'Off', () => { setSetting('hwAccel', 'auto'); renderSettingsPage(); });
-      break;
-    case 'Appearance':
-      act('Favorites on the Start page: reset to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
       break;
     case 'Share, copy and paste':
       act('Copy the address of the current tab', '', () => copyPageAddress());
       break;
     case 'Cookies and site permissions':
-      act('Delete all cookies and site data', '', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
+      act('Clear cookies and site data', 'In Privacy and security', () => selectSettingsCat('Privacy and security'));
       act('Reset permissions for all sites', `${Object.keys(settings.sitePermissions).length} sites`, () => { settings.sitePermissions = {}; saveSettings(); toast('Site permissions reset'); renderSettingsPage(); });
       break;
     case 'Controller':
@@ -189,7 +184,6 @@ function settingsRows(cat) {
       break;
     case 'System':
       act('Restart Console Browser', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
-      act('Extensions', '', () => actions.extensions());
       break;
     case 'Reset settings':
       act('Restore settings to their default values', '', () => { localStorage.removeItem('settings'); toast('Settings reset. Restarting…'); setTimeout(() => location.reload(), 800); });
@@ -197,7 +191,6 @@ function settingsRows(cat) {
       break;
     case 'About Console Browser':
       act('Console Browser', aboutText, () => {});
-      act('Controller guide', '', () => actions.welcome());
       act('Built on Electron and Chromium', 'Open source components', () => {});
       break;
   }

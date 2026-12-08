@@ -99,6 +99,13 @@ app.on('browser-window-created', (_e, win) => {
         await shot('16-settings-' + c.split(' ')[0].toLowerCase());
         report['rows_' + c.split(' ')[0]] = await js(`document.querySelectorAll('#settings-list .row').length + ' rows, ' + document.querySelectorAll('#settings-list h3').length + ' groups'`);
       }
+      await js(`selectSettingsCat('Privacy and security'); state.mode='cursor'; const r=document.getElementById('settings-content').getBoundingClientRect(); state.cursor={x:r.left+200,y:r.top+200}; internalScroll(300)`); await wait(300);
+      report.settingsScroll = await js(`document.getElementById('settings-content').scrollTop`);
+      await js(`lastInput='mouse'; actions.address()`); await wait(200);
+      report.entry = await js(`state.overlay + ' focus=' + (document.activeElement && document.activeElement.id)`); await shot('18-entry-address');
+      await js(`const i=document.getElementById('entry-input'); i.value='localhost:8765/page.html?typed'; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); await wait(1200);
+      report.entryNav = await js(`state.overlay + ' ' + activeTab().url`);
+      await js(`lastInput='pad'`);
       await js(`setSetting('tabLayout','vertical')`); await wait(300); await shot('17-vertical-tabs');
       await js(`setSetting('tabLayout','horizontal')`);
       await js(`actions.quit()`); await wait(200);

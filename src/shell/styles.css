@@ -228,3 +228,14 @@ body.vertical-tabs #stage { left: var(--vtabs-w); }
 #settings-content .row .t { white-space: normal; line-height: 1.25; }
 #settings-content .row .v { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 body.vertical-tabs #settings-nav { width: 380px; }
+
+/* ---------- text box (mouse / keyboard instead of the on-screen keyboard) ---------- */
+#entry-overlay { background: rgba(0,0,0,.45); }
+#entry-panel { margin: 18vh auto auto; width: 900px; padding: 24px 28px; display: flex; flex-direction: column; gap: 12px; }
+#entry-label { font-size: 22px; color: var(--muted); }
+#entry-input { height: 64px; font: inherit; font-size: 26px; padding: 0 20px; background: #fff; color: #111; border: 3px solid var(--blue-2); outline: none; user-select: text; }
+.entry-hint { margin: 0; font-size: 17px; color: var(--muted); }
+#entry-overlay.at-address { background: transparent; }
+#entry-overlay.at-address #entry-panel { position: fixed; margin: 0; padding: 0; background: none; box-shadow: none; }
+#entry-overlay.at-address #entry-label, #entry-overlay.at-address .entry-hint { display: none; }
+#entry-overlay.at-address #entry-input { height: 58px; font-size: 24px; background: var(--field); color: var(--text); border: 2px solid #4aa3ff; }

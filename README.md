@@ -100,6 +100,12 @@ The app starts in full screen (Settings → System → Start in full screen;
 it fills the app window, over the tab strip and toolbar, without changing the
 window itself; B leaves video full screen instead of going back.
 
+The on-screen keyboard only appears when you use the controller. Clicking the
+address bar (or a settings text field) with the mouse, or using a real
+keyboard, gives a normal text box instead; text fields in web pages just take
+keyboard input. The right stick scrolls web pages and the Settings, History and
+Downloads pages (whatever is under the cursor).
+
 Tabs have an X close button (middle click also closes a tab; with a
 controller, focus a tab and press X).
 

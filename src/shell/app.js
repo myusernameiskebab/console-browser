@@ -638,11 +638,32 @@ function refreshOsk() {
 }
 
 function openOsk(target, initial = '', label, masked = false, max) {
+  if (lastInput !== 'pad' && target !== 'page') return openEntry(target, initial, label, masked);
   const text = initial || '';
   state.osk = { target, text, caret: text.length, shift: false, masked, layer: 'abc', max: max > 0 ? max : 2048, kbHints: !!load('oskKbHints', false) };
   $('#osk-label').textContent = label || (target === 'address' ? 'Address' : 'Text');
   refreshOsk();
   openOverlay('osk');
+}
+/* ---- normal text box, used instead of the on-screen keyboard with a mouse or keyboard ---- */
+function openEntry(target, initial = '', label, masked = false) {
+  state.osk = { target, text: initial || '', caret: 0, shift: false, masked, layer: 'abc', max: 2048, kbHints: false };
+  const ov = $('#entry-overlay'), input = $('#entry-input');
+  $('#entry-label').textContent = label || (target === 'address' ? 'Search or enter web address' : 'Text');
+  input.type = masked ? 'password' : 'text';
+  input.value = initial || '';
+  ov.classList.toggle('at-address', target === 'address');
+  if (target === 'address') {
+    const r = $('#address').getBoundingClientRect();
+    Object.assign($('#entry-panel').style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
+  } else Object.assign($('#entry-panel').style, { left: '', top: '', width: '' });
+  openOverlay('entry');
+  setFocus(null);
+  input.focus(); input.select();
+}
+function entryKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); return closeOverlay(); }
+  if (e.key === 'Enter') { e.preventDefault(); state.osk.text = $('#entry-input').value; return oskSubmit(); }
 }
 async function openOskForPage() {
   const info = await pageEdit('get');
@@ -853,6 +874,7 @@ function afterPageClick() {
   // If the click landed in a text field, bring up the on-screen keyboard.
   setTimeout(async () => {
     const info = await pageEdit('get');
+    if (info && !state.overlay && lastInput !== 'pad') { activeTab().view.focus(); return; }   // type with the real keyboard
     if (info && !state.overlay) openOsk('page', info.value, info.label || 'Text', info.password, info.max);
     $('#focus-sink').focus();   // keep OS focus in the shell so the controller keeps working
   }, 180);
@@ -864,10 +886,23 @@ function pageScroll(dx, dy) {
   const p = pagePt();
   v.sendInputEvent({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: -dx, deltaY: -dy, canScroll: true });
 }
-function internalScroll(dy) {
-  const p = isInternal(activeTab().page) ? $(`#${activeTab().page}-page`) : null;
-  if (p) p.scrollBy(0, dy);
+// Scroll Start / Settings / History / Downloads: the scrollable area under the cursor
+// (in Settings, the sidebar or the content), else the page's main scroll area.
+function scrollableAt(x, y) {
+  for (let el = document.elementFromPoint(x, y); el && el !== document.body; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) return el;
+  }
+  return null;
 }
+function internalScroll(dy) {
+  const page = isInternal(activeTab().page) ? $(`#${activeTab().page}-page`) : null;
+  if (!page) return;
+  let el = state.mode === 'cursor' ? scrollableAt(state.cursor.x, state.cursor.y) : (focused && scrollableAt(...center(focused)));
+  if (!el || !page.contains(el)) el = page.id === 'settings-page' ? $('#settings-content') : page;
+  el.scrollBy(0, dy);
+}
+function center(el) { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
 
 /* ------------------------------------------------------------------ input dispatch */
 // Logical buttons, shared by gamepad and keyboard.
@@ -956,6 +991,7 @@ document.addEventListener('fullscreenchange', liftCursor);
  * Using the controller hides the OS pointer (also inside web pages); moving the
  * real mouse brings it back and hides the controller cursor until the pad is used again. */
 let padActive = false;
+let lastInput = 'pad';   // 'pad' | 'mouse' | 'keyboard': decides on-screen keyboard vs a normal text box
 const HIDE_POINTER_CSS = '*, *::before, *::after { cursor: none !important; }';
 function hidePointerIn(tab) {
   if (!tab.view || !tab.ready || tab.pointerCss) return;
@@ -974,6 +1010,7 @@ function controllerUsed() {
   state.tabs.forEach(hidePointerIn);
 }
 function mouseUsed() {
+  lastInput = 'mouse';
   if (!padActive && state.mouse) return;
   padActive = false;
   state.mouse = true;
@@ -989,6 +1026,8 @@ const KEYMAP = {
   Enter: 'A', Escape: 'B', F3: 'MENU', F6: 'Y', '[': 'LB', ']': 'RB', '-': 'LT', '=': 'RT',
 };
 window.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('#entry-overlay')) return entryKey(e);
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) lastInput = 'keyboard';
   if (e.key === 'F11') { e.preventDefault(); return window.host.toggleFullscreen(); }
   if (e.ctrlKey && !e.altKey) {
     const k = e.key.toLowerCase();
@@ -1006,6 +1045,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) release(b); });
 
 /* ---- mouse still works ---- */
+document.addEventListener('mousedown', () => { lastInput = 'mouse'; }, true);
 document.addEventListener('click', e => {
   const x = e.target.closest('[data-close]');
   if (x) { e.stopPropagation(); return closeTab(+x.closest('.tab').dataset.tab); }
@@ -1055,11 +1095,15 @@ function realPads() {
   return std.length ? std : all.filter(p => p.buttons.length >= 10 && p.axes.length >= 2);
 }
 
+function padTouched(pads) {
+  return pads.some(p => p.buttons.some(b => b.pressed) || p.axes.some(a => Math.abs(a) > Math.max(0.35, settings.deadzone)));
+}
 function pollGamepads(now) {
   // Scale motion by elapsed time so speed is the same on 60 Hz and 144 Hz screens.
   const dt = lastFrame ? Math.min(now - lastFrame, 50) / 16.67 : 1;
   lastFrame = now;
   const pads = realPads();
+  if (lastInput !== 'pad' && padTouched(pads)) lastInput = 'pad';
   const pressed = {};
   let lx = 0, ly = 0, rx = 0, ry = 0;
   for (const p of pads) {
