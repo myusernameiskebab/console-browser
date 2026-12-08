@@ -52,8 +52,9 @@ outside web pages). On Linux, DualSense needs read access to its
 Open them from the menu (or Ctrl+, / Ctrl+H / Ctrl+J with a keyboard). Every
 setting is a row: press A to switch to the next option.
 
-- General: startup (restore tabs / Start page), search engine, default zoom,
-  pop-ups, controller guide
+- General: on startup (reopen last tabs / open a new tab / open a specific
+  website), what new tabs open (Start page / a website you type / blank),
+  search engine, default zoom, pop-ups, controller guide
 - Controller: cursor speed (Slow / Medium / Fast / Advanced; Advanced adds
   cursor sensitivity 25–300% and a Standard / Dynamic / Linear response curve),
   button labels, stick dead zone, invert scrolling, vibration

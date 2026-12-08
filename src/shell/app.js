@@ -164,7 +164,7 @@ const actions = {
   address() { openOsk('address', isWeb() ? activeTab().url : ''); },
   menu() { openOverlay('menu'); },
   hub() { renderHub(); openOverlay('hub'); },
-  newtab() { closeOverlay(); newTab('start'); },
+  newtab() { closeOverlay(); newTab(newTabTarget()); },
   closetab() { closeOverlay(); closeTab(state.active); },
   fav() {
     closeOverlay();
@@ -601,6 +601,16 @@ function oskKey(k) {
 
 function oskSubmit() {
   const o = state.osk;
+  if (o.target.startsWith('setting:')) {
+    closeOverlay();
+    const key = o.target.slice(8), text = o.text.trim();
+    // Typed text must be a web address here, not a search.
+    const typed = text && toUrl(text);
+    const url = !text ? '' : typed && typed !== searchUrl(text) ? typed : 'https://' + text.replace(/^\/+/, '');
+    setSetting(key, url);
+    renderSettingsPage();
+    return toast(url ? `Saved: ${url}` : 'Cleared');
+  }
   if (o.target === 'history') { closeOverlay(); historyFilter = o.text.trim(); renderHistoryPage(); setFocus(null); focusDefault(); return; }
   if (o.target === 'address') {
     const url = toUrl(o.text);
@@ -898,7 +908,8 @@ async function boot() {
 
   const session = load('session', null);
   // First run: a Welcome tab (controller guide) plus a Start tab, like a console browser.
-  let targets = (settings.startup === 'restore' && session && session.tabs && session.tabs.length) ? session.tabs.map(t => t || 'start') : ['start'];
+  let targets = (settings.startup === 'restore' && session && session.tabs && session.tabs.length) ? session.tabs.map(t => t || 'start')
+    : (settings.startup === 'page' && settings.startupUrl) ? [settings.startupUrl] : [newTabTarget()];
   if (settings.showWelcome) { localStorage.removeItem('welcomeSeen'); setSetting('showWelcome', false); }
   if (!localStorage.getItem('welcomeSeen')) { targets = ['welcome', ...targets.filter(t => t !== 'welcome')]; localStorage.setItem('welcomeSeen', '1'); }
   targets.forEach(u => newTab(u, false));

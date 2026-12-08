@@ -178,6 +178,8 @@ Promise.all([window.host.versions(), window.host.gpuInfo()]).then(([v, g]) => { 
 function activateSettingRow(el) {
   const key = el.dataset.setting;
   if (key.startsWith('action:')) return el._run && el._run();
+  const def = SETTING_DEFS.find(d => d[1] === key);
+  if (def[3] === 'text') return openOsk('setting:' + key, settings[key], def[2]);
   cycleSetting(key);
   renderSettingsPage();
 }

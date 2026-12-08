@@ -51,6 +51,13 @@ app.on('browser-window-created', (_e, win) => {
       report.advancedRows = await js(`[...document.querySelectorAll('#settings-list .setting .t')].map(e=>e.textContent).filter(t=>/Cursor|Hardware/.test(t))`);
       report.curves = await js(`['standard','dynamic','linear'].map(c => { settings.cursorCurve=c; stickHeldSince=0; return [0.3,1].map(m=>cursorSpeedFor(m, 1000).toFixed(1)).join('/') })`);
       await js(`document.querySelector('[data-setting="hwAccel"]').scrollIntoView(); setFocus(document.querySelector('[data-setting="cursorCurve"]'))`); await wait(200); await shot('9b-settings-advanced');
+      await js(`setSetting('newTabPage','url'); renderSettingsPage(); activateSettingRow(document.querySelector('[data-setting="newTabUrl"]'))`); await wait(200);
+      report.textOsk = await js(`state.overlay + ' ' + state.osk.target`);
+      await js(`'localhost:8765/page.html'.split('').forEach(c=>oskKey(c)); oskKey('{done}')`); await wait(200);
+      report.newTabUrl = await js(`settings.newTabUrl + ' | ' + document.querySelector('[data-setting="newTabUrl"] .v').textContent`);
+      await js(`actions.newtab()`); await wait(1200);
+      report.newTabOpened = await js(`activeTab().url`);
+      await js(`setSetting('newTabPage','start'); closeTab(state.active)`); await wait(200);
       await js(`actions.history()`); await wait(300); await shot('10-history');
       report.historyRows = await js(`document.querySelectorAll('#history-list .row').length`);
       await js(`switchTab(1)`); await wait(200);

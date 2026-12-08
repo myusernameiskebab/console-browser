@@ -20,7 +20,10 @@ const PERMISSION_OPTIONS = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block
 
 // [section, key, label, options [[value, label]], default, showIf()]
 const SETTING_DEFS = [
-  ['General', 'startup', 'On startup', [['restore', 'Continue where you left off'], ['start', 'Open the Start page']], 'restore'],
+  ['General', 'startup', 'On startup', [['restore', 'Reopen the tabs from last time'], ['start', 'Open a new tab'], ['page', 'Open a specific website']], 'restore'],
+  ['General', 'startupUrl', 'Startup website', 'text', '', () => settings.startup === 'page'],
+  ['General', 'newTabPage', 'New tabs open', [['start', 'Start page'], ['url', 'A specific website'], ['blank', 'Blank page']], 'start'],
+  ['General', 'newTabUrl', 'New tab website', 'text', '', () => settings.newTabPage === 'url'],
   ['General', 'search', 'Search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
   ['General', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
   ['General', 'popups', 'Pop-up windows', [['tab', 'Open as new tabs'], ['block', 'Block']], 'tab'],
@@ -92,8 +95,16 @@ function cycleSetting(key) {
 
 function settingLabel(key) {
   const def = SETTING_DEFS.find(d => d[1] === key);
+  if (def && def[3] === 'text') return settings[key] || 'Not set · press A to type it';
   const o = def && def[3].find(o => o[0] === settings[key]);
   return o ? o[1] : String(settings[key]);
+}
+
+// What a new tab should show: 'start', or a URL.
+function newTabTarget() {
+  if (settings.newTabPage === 'blank') return 'about:blank';
+  if (settings.newTabPage === 'url' && settings.newTabUrl) return settings.newTabUrl;
+  return 'start';
 }
 
 function searchUrl(q) {
