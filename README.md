@@ -106,6 +106,17 @@ keyboard, gives a normal text box instead; text fields in web pages just take
 keyboard input. The right stick scrolls web pages and the Settings, History and
 Downloads pages (whatever is under the cursor).
 
+Bookmarks bar under the toolbar (Settings → Appearance → Show bookmarks bar:
+always / only on Start / never) with folders. The ☆ button bookmarks the
+current page into the bar, a folder, a new folder or a Start page tile; X on
+a bookmark removes it. Themes (Settings → Appearance): Edge blue, All black,
+Midnight (dark blue-grey), Purple, Green, Red, Graphite.
+
+Closing the last tab asks first ("Closing this tab will close the app") with a
+Remember my choice box; change it later in Settings → Tabs and browsing.
+The controller guide is a popup: press L3 (click the left stick) to open or
+close it. It also shows on first launch.
+
 Tabs have an X close button (middle click also closes a tab; with a
 controller, focus a tab and press X).
 

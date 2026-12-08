@@ -93,12 +93,14 @@ const SETTING_DEFS = [
   ['Tabs and browsing › Browser layout', 'tabLayout', 'Browser layout', [['horizontal', 'Horizontal tabs (at the top)'], ['vertical', 'Vertical tabs (on the side)']], 'horizontal'],
   ['Tabs and browsing › Tabs', 'switchToNewTab', 'When opening a link in a new tab, switch to it immediately', ON_OFF, true],
   ['Tabs and browsing › Tabs', 'confirmCloseTabs', 'Ask before closing multiple tabs', ON_OFF, true],
+  ['Tabs and browsing › Tabs', 'lastTabClose', 'When closing the last tab', [['ask', 'Ask: closing it closes the app'], ['close', 'Close the app'], ['keep', 'Keep the tab open']], 'ask'],
   ['Tabs and browsing › Tabs', 'tabPreviews', 'Show an image preview when you hover on a tab', 'na', null],
   ['Tabs and browsing › Page navigation', 'selectionActions', 'Show actions menu when selecting text', ON_OFF, true],
   ['Tabs and browsing › Page navigation', 'linkPreviews', 'Link previews', 'na', null],
   ['Tabs and browsing › Media', 'drm', 'Play DRM-controlled content (Netflix, Spotify…)', 'na', null],
 
-  ['Appearance', 'theme', 'Page colour', [['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'blue'],
+  ['Appearance', 'theme', 'Theme', [['edge', 'Edge blue'], ['black', 'All black'], ['midnight', 'Midnight (dark blue-grey)'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'edge'],
+  ['Appearance', 'bookmarksBar', 'Show bookmarks bar', [['always', 'Always'], ['start', 'Only on the Start page'], ['never', 'Never']], 'always'],
   ['Appearance', 'tabClose', 'Show close button on tabs', [['all', 'All tabs'], ['active', 'Active tab only']], 'all'],
   ['Appearance', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
 
@@ -146,6 +148,7 @@ const settings = (() => {
   const oldSpeed = load('cursorSpeed', null);
   if (oldSpeed && !('cursorSpeed' in saved)) s.cursorSpeed = oldSpeed;
   if (saved.clearOnExit && !('historyMode' in saved)) s.historyMode = 'session';
+  if (s.theme === 'blue') s.theme = 'edge';
   s.httpsExceptions = saved.httpsExceptions || [];   // hosts allowed over plain http
   s.sitePermissions = saved.sitePermissions || {};   // { origin: { permission: 'allow'|'block' } }
   return s;

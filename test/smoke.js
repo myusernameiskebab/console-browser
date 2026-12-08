@@ -14,7 +14,8 @@ app.on('browser-window-created', (_e, win) => {
     const report = {};
     try {
       await wait(800); await shot('1-welcome');
-      report.firstTabs = await js(`state.tabs.map(t=>t.page)`);
+      report.firstTabs = await js(`state.tabs.map(t=>t.page) + ' overlay=' + state.overlay`);
+      await js(`closeOverlay(); newTab('start', false)`);
       await js(`press('RB')`); await wait(300); await shot('2-start');
       await js(`press('Y')`); await wait(300);
       await js(`'localhost:8765/page.html'.split('').forEach(c=>oskKey(c))`); await wait(200); await shot('3-osk');
@@ -129,6 +130,22 @@ app.on('browser-window-created', (_e, win) => {
       await js(`const r=document.querySelector('.tab:last-child .x').getBoundingClientRect(); state.cursor={x:r.left+r.width/2,y:r.top+r.height/2}; moveCursor(0,0); press('A'); release('A')`); await wait(200);
       report.closeX = before + ' -> ' + await js(`state.tabs.length`);
       await js(`setSetting('cursorSize', 1.3); switchTab(1); state.mode='cursor'; setFocus(null); render(); state.cursor={x:600,y:300}; placeCursor()`); await wait(300); await shot('14-cursor-large');
+      // Bookmarks, themes, guide popup, last tab
+      await js(`switchTab(1); closeOverlay(); actions.fav()`); await wait(200);
+      report.bmAdd = await js(`state.overlay + ' ' + [...document.querySelectorAll('#bmadd-list button')].map(b=>b.textContent).join('|')`); await shot('19-bm-add');
+      await js(`[...document.querySelectorAll('#bmadd-list button')].find(b=>b.textContent==='📁 Entertainment')._run()`); await wait(200);
+      await js(`[...document.querySelectorAll('#bmbar .bm')].find(b=>b.textContent==='Entertainment')._run()`); await wait(200);
+      report.bmFolder = await js(`state.overlay + ' ' + [...document.querySelectorAll('#bmfolder-panel button')].map(b=>b.textContent).join('|')`); await shot('20-bm-folder');
+      await js(`closeOverlay(); setSetting('theme','black')`); await wait(300); await shot('21-theme-black');
+      await js(`setSetting('theme','midnight'); showPage('start')`); await wait(300); await shot('22-theme-midnight');
+      await js(`press('L3')`); await wait(300);
+      report.guide = await js(`state.overlay`); await shot('23-guide');
+      await js(`press('L3')`); report.guideClosed = await js(`String(state.overlay)`);
+      await js(`while (state.tabs.length > 1) closeTab(state.tabs.length - 1)`); await wait(200);
+      await js(`closeTab(0)`); await wait(200);
+      report.lastTab = await js(`state.overlay + ' tabs=' + state.tabs.length`); await shot('24-last-tab');
+      await js(`actions.lastremember(); actions.lastcancel(); closeTab(0)`);
+      report.lastTabKeep = await js(`settings.lastTabClose + ' overlay=' + state.overlay + ' tabs=' + state.tabs.length`);
     } catch (e) { report.error = String(e.stack || e); }
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
     app.quit();

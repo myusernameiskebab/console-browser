@@ -177,7 +177,7 @@ function settingsRows(cat) {
       act('Reset permissions for all sites', `${Object.keys(settings.sitePermissions).length} sites`, () => { settings.sitePermissions = {}; saveSettings(); toast('Site permissions reset'); renderSettingsPage(); });
       break;
     case 'Controller':
-      act('Controller guide', '', () => actions.welcome());
+      act('Controller guide', 'Or press L3 (left stick)', () => actions.welcome());
       break;
     case 'Downloads':
       act('Open downloads folder', '', () => window.host.downloadOpenFolder());
@@ -281,6 +281,7 @@ function activateSettingRow(el) {
 function onSettingChanged(key, value) {
   if (key === 'buttonStyle') applyGlyphs();
   if (key === 'tabLayout') { applyAppearance(); }
+  if (key === 'bookmarksBar' || key === 'lastTabClose') render();
   if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
   if (key === 'hwAccel') { restartNeeded = true; toast('Restart Console Browser to apply (Settings → System)'); }
@@ -311,11 +312,9 @@ function answerPermission(allow) {
 }
 
 /* ================================================================ appearance */
-const THEMES = { blue: ['#0b4c8f', '#1063b5'], purple: ['#4b2477', '#6b3aa8'], green: ['#1d5e37', '#2a8050'], red: ['#7d1d2a', '#a52a3c'], graphite: ['#2a2e35', '#3d434c'] };
 function applyAppearance() {
-  const [c1, c2] = THEMES[settings.theme] || THEMES.blue;
+  if (typeof applyTheme === 'function') applyTheme();
   const root = document.documentElement.style;
-  root.setProperty('--blue', c1); root.setProperty('--blue-2', c2);
   root.setProperty('--cursor-scale', settings.cursorSize || 1);
   document.body.classList.toggle('close-active-only', settings.tabClose === 'active');
   document.body.classList.toggle('vertical-tabs', settings.tabLayout === 'vertical');

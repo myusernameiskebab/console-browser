@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https: http:;">
   <title>Console Browser</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,10 +15,12 @@
       <button class="ts-new" data-nav data-action="newtab" title="New tab">+</button>
     </div>
     <div id="toolbar">
+      <button class="tb-btn" data-nav data-action="sidebar" title="Show tabs on the side"><span class="sb-ico"></span></button>
       <button class="tb-btn" data-nav data-action="back" title="Back">&#x2190;</button>
       <button class="tb-btn" data-nav data-action="forward" title="Forward">&#x2192;</button>
       <button class="tb-btn" data-nav data-action="reload" title="Reload">&#x21BB;</button>
       <button id="address" data-nav data-action="address">
+        <span id="engine-ico" class="engine-ico">G</span>
         <span id="lock" class="lock" hidden>&#x1F512;&#xFE0E;</span>
         <span id="address-text">Search or enter web address</span>
       </button>
@@ -26,6 +28,7 @@
       <button class="tb-btn" data-nav data-action="hub" title="Favorites">&#x2261;</button>
       <button class="tb-btn" data-nav data-action="menu" title="Settings and more">&#x22EF;</button>
     </div>
+    <div id="bmbar"></div>
     <div id="loading" hidden></div>
   </header>
 
@@ -185,6 +188,38 @@
   </div>
 
   <!-- Site permission prompt -->
+  <div class="overlay" id="lastclose-overlay" data-layer="lastclose" hidden>
+    <div class="panel perm">
+      <h3>Close Console Browser?</h3>
+      <p>Closing this tab will close the app.</p>
+      <button data-nav data-action="lastremember" id="lastclose-remember" class="check-row"><span class="box"></span>Remember my choice</button>
+      <div class="perm-buttons">
+        <button data-nav data-action="lastclose" class="danger">Close</button>
+        <button data-nav data-action="lastcancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay ctx" id="bmfolder-overlay" data-layer="bmfolder" hidden>
+    <div class="panel" id="bmfolder-panel"></div>
+  </div>
+
+  <div class="overlay" id="bmadd-overlay" data-layer="bmadd" hidden>
+    <div class="panel bmadd">
+      <h3 id="bmadd-title">Add bookmark</h3>
+      <p id="bmadd-page"></p>
+      <div id="bmadd-list"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="guide-overlay" data-layer="guide" hidden>
+    <div class="panel guide">
+      <div class="guide-head"><h3>Controller guide</h3><span class="guide-hint">Press L3 or B to close</span></div>
+      <div id="guide-pad"></div>
+      <button data-nav data-action="guideclose" id="guide-close">Got it</button>
+    </div>
+  </div>
+
   <div class="overlay" id="confirm-overlay" data-layer="confirm" hidden>
     <div class="panel perm">
       <h3>Close tabs?</h3>
@@ -245,5 +280,6 @@
   <script src="settings.js"></script>
   <script src="app.js"></script>
   <script src="pages.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>
