@@ -948,11 +948,21 @@ function applyGlyphs() {
   if (state.overlay === 'osk') refreshOsk();
 }
 
+// Only real controllers: headsets and other HID devices (e.g. a HyperX headset's
+// volume / mute keys) can show up as "gamepads". Prefer ones with the standard
+// layout; fall back to anything that isn't obviously an audio device.
+const NOT_A_PAD = /headset|headphone|audio|hyperx|cloud|speaker|microphone|mic\b|consumer control|keyboard|mouse/i;
+function realPads() {
+  const all = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(p => p && p.connected !== false && !NOT_A_PAD.test(p.id));
+  const std = all.filter(p => p.mapping === 'standard');
+  return std.length ? std : all.filter(p => p.buttons.length >= 10 && p.axes.length >= 2);
+}
+
 function pollGamepads(now) {
   // Scale motion by elapsed time so speed is the same on 60 Hz and 144 Hz screens.
   const dt = lastFrame ? Math.min(now - lastFrame, 50) / 16.67 : 1;
   lastFrame = now;
-  const pads = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
+  const pads = realPads();
   const pressed = {};
   let lx = 0, ly = 0, rx = 0, ry = 0;
   for (const p of pads) {
@@ -1002,7 +1012,7 @@ function pollGamepads(now) {
   requestAnimationFrame(pollGamepads);
 }
 
-window.addEventListener('gamepadconnected', e => toast(`Controller connected: ${e.gamepad.id.split('(')[0].trim()}`));
+window.addEventListener('gamepadconnected', e => { if (realPads().includes(e.gamepad) || realPads().some(p => p.index === e.gamepad.index)) toast(`Controller connected: ${e.gamepad.id.split('(')[0].trim()}`); });
 window.addEventListener('gamepaddisconnected', () => toast('Controller disconnected'));
 
 /* ------------------------------------------------------------------ boot */
