@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('host', {
   onOpenTab: (cb) => ipcRenderer.on('open-tab', (_e, url) => cb(url)),
   onOsMouseMoved: (cb) => ipcRenderer.on('os-mouse-moved', () => cb()),
   onToast: (cb) => ipcRenderer.on('toast', (_e, msg) => cb(msg)),
+  onZoomRequest: (cb) => ipcRenderer.on('zoom-request', (_e, dir) => cb(dir)),
+  titlebarColors: (color, symbolColor) => ipcRenderer.invoke('titlebar-colors', color, symbolColor),
   openCertificates: () => ipcRenderer.invoke('open-certificates'),
   cacheSize: () => ipcRenderer.invoke('cache-size'),
   trackerCount: () => ipcRenderer.invoke('tracker-count'),

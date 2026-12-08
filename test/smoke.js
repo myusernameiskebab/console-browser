@@ -37,8 +37,9 @@ app.on('browser-window-created', (_e, win) => {
       report.dragSelection = await js(`activeTab().view.executeJavaScript('String(getSelection())')`);
       await js(`for(let i=0;i<10;i++) pageScroll(0,100)`); await wait(800);
       report.scrollY = await js(`activeTab().view.executeJavaScript('scrollY')`);
-      await js(`press('RT'); press('RT')`); await wait(500);
+      await js(`closeOverlay(); press('RT'); press('RT')`); await wait(500);
       report.zoom = await js(`activeTab().zoom`);
+      report.layout = await js(`JSON.stringify({stageTop: Math.round(stageRect().top), barsBottom: Math.round(document.getElementById(document.body.classList.contains('bm-visible') ? 'bmbar' : 'toolbar').getBoundingClientRect().bottom), docScroll: [document.documentElement.scrollLeft, document.documentElement.scrollTop, document.body.scrollLeft, document.body.scrollTop]})`);
       await shot('4-page');
       await js(`state.cursor={x:700,y:300+stageRect().top}; placeCursor(); press('X')`); await wait(800);
       report.ctxOverlay = await js(`state.overlay`); await shot('5-ctx');

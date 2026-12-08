@@ -299,3 +299,15 @@ body.bm-visible #bmbar { display: flex; }
 /* all-black theme: outline the active tab and the address bar */
 body[data-theme="black"] .tab.active { border-color: rgba(255,255,255,.6); }
 body[data-theme="black"] .page .row { border: 1px solid #222; }
+
+/* ---------- window frame: drag the window by the empty tab strip; keep clear of the window buttons ---------- */
+#tabstrip { -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 10px); }
+#tabstrip button, #tabstrip .tab { -webkit-app-region: no-drag; }
+body.vertical-tabs #tabstrip { padding-right: 10px; }
+body.vertical-tabs #toolbar { -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px); }
+body.vertical-tabs #toolbar > * { -webkit-app-region: no-drag; }
+
+/* The browser UI must never scroll or shift (focus scrolling, zoom): clip instead of hidden. */
+html, body, #chrome { overflow: clip; }
+/* Recompute the chrome height where the bars' sizes are known, so pages start below the bookmarks bar. */
+body { --chrome-h: calc(var(--strip-h) + var(--toolbar-h) + var(--bm-h)); }

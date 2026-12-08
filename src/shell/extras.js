@@ -178,7 +178,10 @@ function applyTheme() {
   const root = document.documentElement.style;
   for (const [k, v] of Object.entries(vars)) root.setProperty(CSS_VAR[k], v);
   document.body.dataset.theme = name;
+  window.host.titlebarColors(vars.strip, '#f2f2f2');
 }
+// Ctrl + / Ctrl - / Ctrl 0 and Ctrl+wheel zoom the page, never the browser UI.
+window.host.onZoomRequest(dir => { if (!isWeb()) return; if (dir === 0) setZoom(1); else stepZoom(dir); });
 
 /* ================================================================ after every render */
 function afterRender() {

@@ -88,6 +88,11 @@ function createWindow() {
     fullscreen: !WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false,
     kiosk: KIOSK,
     autoHideMenuBar: true,
+    // No native frame or title bar: borderless in full screen. In a window, the
+    // minimise / maximise / close buttons are drawn over the right end of the tab strip.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#1f1f1f', symbolColor: '#f2f2f2', height: 62 },
+    show: false,
     title: 'Console Browser',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -98,6 +103,19 @@ function createWindow() {
     },
   });
   win.removeMenu();
+  win.once('ready-to-show', () => {
+    if (appFullscreen && !KIOSK) win.setFullScreen(true);
+    win.show();
+  });
+  // Zoom keys / Ctrl+wheel never zoom the browser's own UI, only pages (the shell handles them).
+  win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  win.webContents.on('zoom-changed', (_e, dir) => win.webContents.send('zoom-request', dir === 'in' ? 1 : -1));
+  win.webContents.on('before-input-event', (e, input) => {
+    if ((input.control || input.meta) && input.type === 'keyDown' && ['=', '+', '-', '0', 'Add', 'Subtract'].includes(input.key)) {
+      e.preventDefault();
+      win.webContents.send('zoom-request', input.key === '0' ? 0 : (input.key === '-' || input.key === 'Subtract') ? -1 : 1);
+    }
+  });
   appFullscreen = win.isFullScreen() || (!WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false);
   win.loadFile(path.join(__dirname, 'shell', 'index.html'));
 
@@ -355,6 +373,9 @@ ipcMain.handle('toggle-fullscreen', () => {
   win.setFullScreen(appFullscreen);
 });
 ipcMain.handle('quit', () => app.quit());
+ipcMain.handle('titlebar-colors', (_e, color, symbolColor) => {
+  try { if (win && !win.isDestroyed() && win.setTitleBarOverlay) win.setTitleBarOverlay({ color, symbolColor, height: 62 }); } catch {}
+});
 ipcMain.handle('cache-size', () => browserSession().getCacheSize());
 ipcMain.handle('tracker-count', () => trackersBlocked);
 ipcMain.handle('open-certificates', () => {
