@@ -22,7 +22,7 @@ app.on('browser-window-created', (_e, win) => {
       report.url = await js(`activeTab().url`);
       await js(`state.cursor={x:200,y:65}; placeCursor(); press('A'); release('A')`); await wait(800);
       report.overlayAfterClick = await js(`state.overlay`);
-      await js(`'hello'.split('').forEach(c=>oskKey(c))`); await wait(300);
+      await js(`'hllo'.split('').forEach(c=>oskKey(c)); oskKey('{left}'); oskKey('{left}'); oskKey('{left}'); oskKey('e'); oskKey('{right}'); oskKey('{right}'); oskKey('{right}')`); await wait(300); await shot('4b-osk-page');
       report.pageValue = await js(`activeTab().view.executeJavaScript('q.value')`);
       await js(`oskKey('{enter}')`); await wait(800);
       report.title = await js(`activeTab().view.getTitle()`);

@@ -148,10 +148,12 @@
   <!-- On-screen keyboard -->
   <div class="overlay" id="osk-overlay" data-layer="osk" hidden>
     <div class="osk-panel">
-      <div id="osk-label">Search or enter web address</div>
-      <div id="osk-input"><span id="osk-text"></span><span class="caret"></span></div>
+      <div class="osk-head">
+        <span id="osk-label">Text</span>
+        <span id="osk-input"><span id="osk-before"></span><span class="caret"></span><span id="osk-after"></span></span>
+        <span id="osk-count">0/2048</span>
+      </div>
       <div id="osk-keys"></div>
-      <div class="osk-hints">A type · X backspace · Y space · LT shift · Menu enter · B close</div>
     </div>
   </div>
 

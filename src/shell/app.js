@@ -381,7 +381,7 @@ function focusDefault() {
   if (remembered && items.includes(remembered)) return setFocus(remembered);
   let pick;
   const t = activeTab();
-  if (state.overlay === 'osk') pick = $('.key[data-k="g"]');
+  if (state.overlay === 'osk') pick = $('.key[data-r="1"][data-c="0"]');
   else if (state.overlay) pick = items[0];
   else if (t.page === 'start') pick = $('.tile');
   else if (t.page === 'welcome') pick = $('#welcome-go');
@@ -421,63 +421,144 @@ function activate(el) {
   if (a && actions[a]) actions[a]();
 }
 
-/* ------------------------------------------------------------------ on-screen keyboard */
-const OSK_ROWS = [
-  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
-  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
-  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '@'],
-  ['z', 'x', 'c', 'v', 'b', 'n', 'm', '.', '-', '/'],
-  ['{shift}', ':', '_', '.com', '{space}', '?', '&', '{bksp}', '{enter}'],
+/* ------------------------------------------------------------------ on-screen keyboard
+ * Layout and look follow the LatensUI keyboard: 4 rows of 11 character keys,
+ * then a function row (Shift, ABC, @#:, accents, space, backspace) and a
+ * navigation row (caret left/right, more, hint style, Done). Keys with a
+ * controller shortcut show it as a small badge. */
+const OSK_LAYERS = {
+  abc: [
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '@'],
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '#'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '"', '/'],
+    ['z', 'x', 'c', 'v', 'b', 'n', 'm', '-', '_', '?', '!'],
+  ],
+  sym: [
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '@'],
+    ['#', '$', '%', '^', '&', '*', '(', ')', '[', ']', '='],
+    ['+', '~', '`', '|', '\\', '{', '}', '<', '>', "'", '/'],
+    [':', ';', ',', '.', '€', '£', '¥', '°', '§', '?', '!'],
+  ],
+  acc: [
+    ['à', 'á', 'â', 'ã', 'ä', 'å', 'æ', 'ç', 'è', 'é', 'ê'],
+    ['ë', 'ì', 'í', 'î', 'ï', 'ñ', 'ò', 'ó', 'ô', 'õ', 'ö'],
+    ['ø', 'œ', 'ù', 'ú', 'û', 'ü', 'ý', 'ÿ', 'ß', 'ð', 'þ'],
+    ['¿', '¡', '«', '»', '“', '”', '‘', '’', '–', '—', '…'],
+  ],
+  web: [
+    ['.com', '.org', '.net', '.io', '.pt', '.co.uk', 'www.', 'https://', '://', '?', '='],
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '&'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ':', '/'],
+    ['z', 'x', 'c', 'v', 'b', 'n', 'm', '.', '-', '_', '#'],
+  ],
+};
+// [key, label, width, controller badge, keyboard badge]
+const OSK_FN_ROWS = [
+  [['{shift}', '⇧', 1.3, 'LT', 'Shift'], ['{abc}', 'ABC', 1.3], ['{sym}', '@#:', 1.3, 'RT', ''], ['{acc}', 'à', 1.3], ['{space}', '␣', 1.7, 'Y', 'Space'], ['{bksp}', '⌫', 2, 'X', 'Bksp']],
+  [['{left}', '‹', 1.6, 'LB', '←'], ['{right}', '›', 1.6, 'RB', '→'], ['{web}', '•••', 1.6], ['{hints}', '🎮︎', 1.6, 'View', 'Tab'], ['{done}', 'Done', 2.4, '≡', 'Enter']],
 ];
-const KEY_LABEL = { '{shift}': '⇧ Shift', '{space}': 'Space', '{bksp}': '⌫', '{enter}': 'Enter ⏎' };
 
 function buildOsk() {
   const wrap = $('#osk-keys');
   wrap.innerHTML = '';
-  for (const row of OSK_ROWS) {
-    const r = document.createElement('div');
-    r.className = 'osk-row';
-    for (const k of row) {
+  const grid = document.createElement('div');
+  grid.className = 'osk-grid';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 11; c++) {
+    const b = document.createElement('button');
+    b.className = 'key';
+    b.dataset.nav = '';
+    b.dataset.r = r; b.dataset.c = c;
+    grid.appendChild(b);
+  }
+  wrap.appendChild(grid);
+  for (const row of OSK_FN_ROWS) {
+    const rEl = document.createElement('div');
+    rEl.className = 'osk-fn';
+    for (const [k, label, w, pad, kb] of row) {
       const b = document.createElement('button');
-      b.className = 'key' + (k.startsWith('{') || k === '.com' ? ' wide' : '') + (k === '{space}' ? ' space' : '') + (k === '{enter}' ? ' enter' : '');
+      b.className = 'fkey';
       b.dataset.nav = '';
       b.dataset.k = k;
-      b.textContent = KEY_LABEL[k] || k;
-      r.appendChild(b);
+      b.style.flexGrow = w;
+      b.innerHTML = '<span class="fl"></span><span class="badge"></span>';
+      b.querySelector('.fl').textContent = label;
+      b.dataset.pad = pad || '';
+      b.dataset.kb = kb || '';
+      rEl.appendChild(b);
     }
-    wrap.appendChild(r);
+    wrap.appendChild(rEl);
   }
 }
+
 function refreshOsk() {
-  const { text, shift, masked } = state.osk;
-  $('#osk-text').textContent = masked ? '•'.repeat(text.length) : text;
-  $$('.key').forEach(b => {
-    const k = b.dataset.k;
-    if (k.length === 1 && /[a-z]/.test(k)) b.textContent = shift ? k.toUpperCase() : k;
-    if (k === '{shift}') b.classList.toggle('on', shift);
+  const o = state.osk;
+  const layer = OSK_LAYERS[o.layer];
+  $$('#osk-keys .key').forEach(b => {
+    let k = layer[+b.dataset.r][+b.dataset.c];
+    if (o.shift && k.length === 1) k = k.toUpperCase();
+    b.dataset.k = k;
+    b.textContent = k;
+    b.classList.toggle('long', k.length > 2);
   });
+  $$('#osk-keys .fkey').forEach(b => {
+    const k = b.dataset.k;
+    b.classList.toggle('on', (k === '{shift}' && o.shift) || (k === '{abc}' && o.layer === 'abc') ||
+      (k === '{sym}' && o.layer === 'sym') || (k === '{acc}' && o.layer === 'acc') || (k === '{web}' && o.layer === 'web'));
+    const badge = o.kbHints ? b.dataset.kb : b.dataset.pad;
+    const el = b.querySelector('.badge');
+    el.textContent = badge;
+    el.hidden = !badge;
+  });
+  const shown = o.masked ? '•'.repeat(o.text.length) : o.text;
+  $('#osk-before').textContent = shown.slice(0, o.caret);
+  $('#osk-after').textContent = shown.slice(o.caret);
+  $('#osk-count').textContent = `${o.text.length}/${o.max}`;
 }
 
-function openOsk(target, initial = '', label, masked = false) {
-  state.osk = { target, text: initial || '', shift: false, masked };
-  $('#osk-label').textContent = label || (target === 'address' ? 'Search or enter web address' : 'Type into page');
+function openOsk(target, initial = '', label, masked = false, max) {
+  const text = initial || '';
+  state.osk = { target, text, caret: text.length, shift: false, masked, layer: 'abc', max: max > 0 ? max : 2048, kbHints: !!load('oskKbHints', false) };
+  $('#osk-label').textContent = label || (target === 'address' ? 'Address' : 'Text');
   refreshOsk();
   openOverlay('osk');
 }
 async function openOskForPage() {
   const info = await pageEdit('get');
-  if (info) openOsk('page', info.value, info.label || 'Type into page', info.password);
+  if (info) openOsk('page', info.value, info.label || 'Text', info.password, info.max);
+}
+
+function oskInsert(str) {
+  const o = state.osk;
+  if (o.text.length + str.length > o.max) return toast(`Limit is ${o.max} characters`);
+  o.text = o.text.slice(0, o.caret) + str + o.text.slice(o.caret);
+  o.caret += str.length;
 }
 
 function oskKey(k) {
   const o = state.osk;
-  if (k === '{shift}') { o.shift = !o.shift; return refreshOsk(); }
-  if (k === '{enter}') return oskSubmit();
-  if (k === '{bksp}') o.text = o.text.slice(0, -1);
-  else if (k === '{space}') o.text += ' ';
-  else { o.text += o.shift && k.length === 1 ? k.toUpperCase() : k; if (o.shift) o.shift = false; }
+  let changed = false;
+  switch (k) {
+    case '{shift}': o.shift = !o.shift; break;
+    case '{abc}': o.layer = 'abc'; break;
+    case '{sym}': o.layer = o.layer === 'sym' ? 'abc' : 'sym'; break;
+    case '{acc}': o.layer = o.layer === 'acc' ? 'abc' : 'acc'; break;
+    case '{web}': o.layer = o.layer === 'web' ? 'abc' : 'web'; break;
+    case '{hints}': o.kbHints = !o.kbHints; save('oskKbHints', o.kbHints); toast(o.kbHints ? 'Showing keyboard shortcuts' : 'Showing controller buttons'); break;
+    case '{left}': o.caret = Math.max(0, o.caret - 1); break;
+    case '{right}': o.caret = Math.min(o.text.length, o.caret + 1); break;
+    case '{done}': case '{enter}': return oskSubmit();
+    case '{space}': oskInsert(' '); changed = true; break;
+    case '{bksp}':
+      if (o.caret > 0) { o.text = o.text.slice(0, o.caret - 1) + o.text.slice(o.caret); o.caret--; }
+      changed = true;
+      break;
+    default:
+      oskInsert(k);
+      changed = true;
+      if (o.shift && k.length === 1) o.shift = false;
+  }
   refreshOsk();
-  if (o.target === 'page') pageEdit('set', o.text);
+  if (changed && o.target === 'page') pageEdit('set', o.text);
 }
 
 function oskSubmit() {
@@ -512,7 +593,7 @@ function pageEdit(op, text = '') {
       return { value: el.innerText, password: false, label: el.getAttribute('aria-label') || '' };
     }
     if (!isField || el.readOnly || el.disabled) return null;
-    if (op === 'get') return { value: el.value, password: el.type === 'password', label: el.placeholder || el.getAttribute('aria-label') || el.name || '' };
+    if (op === 'get') { const lab = el.labels && el.labels[0] ? el.labels[0].innerText.trim() : ''; return { value: el.value, password: el.type === 'password', max: el.maxLength, label: (lab || el.getAttribute('aria-label') || el.placeholder || el.name || '').slice(0, 40) }; }
     if (op === 'set') {
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, T);
@@ -584,7 +665,7 @@ function afterPageClick() {
   // If the click landed in a text field, bring up the on-screen keyboard.
   setTimeout(async () => {
     const info = await pageEdit('get');
-    if (info && !state.overlay) openOsk('page', info.value, info.label || 'Type into page', info.password);
+    if (info && !state.overlay) openOsk('page', info.value, info.label || 'Text', info.password, info.max);
     $('#focus-sink').focus();   // keep OS focus in the shell so the controller keeps working
   }, 180);
 }
@@ -627,14 +708,14 @@ function press(btn, repeat = false) {
       if (ov === 'osk') return oskKey('{space}');
       if (!ov) return actions.address();
       return;
-    case 'LB': if (!ov) switchTab(state.active - 1); return;
-    case 'RB': if (!ov) switchTab(state.active + 1); return;
+    case 'LB': if (ov === 'osk') return oskKey('{left}'); if (!ov) switchTab(state.active - 1); return;
+    case 'RB': if (ov === 'osk') return oskKey('{right}'); if (!ov) switchTab(state.active + 1); return;
     case 'LT':
       if (ov === 'osk') { state.osk.shift = !state.osk.shift; return refreshOsk(); }
       if (!ov) stepZoom(-1);
       return;
-    case 'RT': if (!ov) stepZoom(1); return;
-    case 'VIEW': if (ov !== 'osk') actions.fullscreen(); return;
+    case 'RT': if (ov === 'osk') return oskKey('{sym}'); if (!ov) stepZoom(1); return;
+    case 'VIEW': if (ov === 'osk') return oskKey('{hints}'); actions.fullscreen(); return;
     case 'MENU':
       if (ov === 'osk') return oskSubmit();
       return ov === 'menu' ? closeOverlay() : openOverlay('menu');
@@ -658,7 +739,8 @@ const KEYMAP = {
 };
 window.addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); return window.host.toggleFullscreen(); }
-  if (state.overlay === 'osk' && e.key.length === 1 && !e.ctrlKey && !e.altKey) { e.preventDefault(); state.osk.text += e.key; refreshOsk(); if (state.osk.target === 'page') pageEdit('set', state.osk.text); return; }
+  if (state.overlay === 'osk' && e.key.length === 1 && !e.ctrlKey && !e.altKey) { e.preventDefault(); oskInsert(e.key); refreshOsk(); if (state.osk.target === 'page') pageEdit('set', state.osk.text); return; }
+  if (state.overlay === 'osk' && e.key === 'Tab') { e.preventDefault(); return oskKey('{hints}'); }
   if (state.overlay === 'osk' && e.key === 'Backspace') { e.preventDefault(); return oskKey('{bksp}'); }
   if (state.overlay === 'osk' && e.key === 'Enter') { e.preventDefault(); return oskSubmit(); }
   const b = KEYMAP[e.key];
