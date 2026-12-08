@@ -79,6 +79,14 @@ app.on('browser-window-created', (_e, win) => {
       await js(`actions.extensions()`); await wait(400); await shot('8-extensions');
       report.extList = await js(`window.host.extList()`);
       await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`settings.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
+      // Video full screen: fills the app, cursor stays on top, B only exits full screen.
+      await js(`switchTab(1)`); await wait(300);
+      const urlBefore = await js(`activeTab().url`);
+      await js(`activeTab().view.executeJavaScript('document.body.style.background="#000"; document.body.requestFullscreen().then(()=>1)', true)`); await wait(1200);
+      report.videoFs = await js(`JSON.stringify({fs: !!document.fullscreenElement, tag: document.fullscreenElement && document.fullscreenElement.tagName, tabFs: activeTab().videoFs, cursorTop: document.getElementById('cursor').matches(':popover-open')})`);
+      await js(`controllerUsed(); state.mode='cursor'; state.cursor={x:640,y:450}; moveCursor(0,0); render()`); await wait(200); await shot('15-video-fs');
+      await js(`press('B')`); await wait(1000);
+      report.afterB = await js(`JSON.stringify({fs: !!document.fullscreenElement, tabFs: activeTab().videoFs, sameUrl: activeTab().url === ${JSON.stringify(urlBefore)}})`);
       // Cursor over the toolbar: A clicks the address bar.
       await js(`const r=document.getElementById('address').getBoundingClientRect(); state.cursor={x:r.left+200,y:r.top+r.height/2+400}; moveCursor(0,-400)`); await wait(200); await shot('7-bar');
       report.hoverAddress = await js(`hovered && hovered.id`);

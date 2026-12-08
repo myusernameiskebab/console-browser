@@ -83,6 +83,11 @@ under it; X over a tab closes it. The D-pad switches to the white focus box
 While the controller is in use the mouse pointer is hidden (also inside web
 pages); moving the real mouse shows it again and hides the controller cursor.
 
+The app starts in full screen (Settings → System → Start in full screen;
+`npm run start:windowed` still forces a window). When a video goes full screen
+it fills the app window, over the tab strip and toolbar, without changing the
+window itself; B leaves video full screen instead of going back.
+
 Tabs have an X close button (middle click also closes a tab; with a
 controller, focus a tab and press X).
 

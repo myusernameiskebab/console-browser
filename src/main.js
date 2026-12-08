@@ -17,12 +17,15 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let win;
+// Full screen the user chose (View button / F11 / startup). A page's video going
+// full screen must not change it: the video fills the app window instead.
+let appFullscreen = false;
 
 /* ---------------------------------------------------------------- hardware acceleration
  * Read before 'ready' (it can't change while running). Auto = on, unless the GPU
  * process crashed in the last session, then off until a launch goes fine. */
 const LAUNCH_PREFS = path.join(app.getPath('userData'), 'launch-prefs.json');
-let launchPrefs = { hwAccel: 'auto', gpuCrashed: false };
+let launchPrefs = { hwAccel: 'auto', gpuCrashed: false, startFullscreen: true };
 try { launchPrefs = Object.assign(launchPrefs, JSON.parse(fs.readFileSync(LAUNCH_PREFS, 'utf8'))); } catch {}
 function saveLaunchPrefs() { try { fs.mkdirSync(path.dirname(LAUNCH_PREFS), { recursive: true }); fs.writeFileSync(LAUNCH_PREFS, JSON.stringify(launchPrefs)); } catch {} }
 const hwAccelOff = launchPrefs.hwAccel === 'off' || (launchPrefs.hwAccel === 'auto' && launchPrefs.gpuCrashed);
@@ -82,7 +85,7 @@ function createWindow() {
     width: 1600,
     height: 900,
     backgroundColor: '#0b0d10',
-    fullscreen: !WINDOWED && !KIOSK,
+    fullscreen: !WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false,
     kiosk: KIOSK,
     autoHideMenuBar: true,
     title: 'Console Browser',
@@ -95,6 +98,7 @@ function createWindow() {
     },
   });
   win.removeMenu();
+  appFullscreen = win.isFullScreen() || (!WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false);
   win.loadFile(path.join(__dirname, 'shell', 'index.html'));
 
   // Tell the shell when the real mouse moves, so it can show the OS pointer again
@@ -120,6 +124,14 @@ function createWindow() {
 
 // Lock down every <webview>: no node, no custom preload, sandboxed.
 app.on('web-contents-created', (_e, contents) => {
+  // Page (video) full screen: Chromium would put the whole window into OS full screen.
+  // Keep the window as the user had it; the shell makes the video fill the app instead.
+  contents.on('enter-html-full-screen', () => {
+    setTimeout(() => { if (win && !win.isDestroyed() && !win.isKiosk() && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 0);
+  });
+  contents.on('leave-html-full-screen', () => {
+    setTimeout(() => { if (win && !win.isDestroyed() && !win.isKiosk() && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 50);
+  });
   contents.on('will-attach-webview', (_ev, webPreferences, params) => {
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
@@ -156,6 +168,7 @@ ipcMain.handle('settings-changed', (_e, c) => {
   cfg = Object.assign(cfg, c);
   applyLanguage();
   if (c.hwAccel && c.hwAccel !== launchPrefs.hwAccel) { launchPrefs.hwAccel = c.hwAccel; saveLaunchPrefs(); }
+  if (typeof c.startFullscreen === 'boolean' && c.startFullscreen !== launchPrefs.startFullscreen) { launchPrefs.startFullscreen = c.startFullscreen; saveLaunchPrefs(); }
 });
 ipcMain.handle('relaunch', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('gpu-info', () => ({ enabled: !hwAccelOff, status: app.getGPUFeatureStatus() }));
@@ -275,7 +288,8 @@ ipcMain.handle('versions', () => ({ app: app.getVersion(), chrome: process.versi
 
 ipcMain.handle('toggle-fullscreen', () => {
   if (!win || win.isKiosk()) return;
-  win.setFullScreen(!win.isFullScreen());
+  appFullscreen = !appFullscreen;
+  win.setFullScreen(appFullscreen);
 });
 ipcMain.handle('quit', () => app.quit());
 ipcMain.handle('is-kiosk', () => KIOSK);

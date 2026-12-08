@@ -81,6 +81,7 @@ const SETTING_DEFS = [
   ['Downloads', 'askDownload', 'Ask where to save each file', OFF_ON, false],
   ['Downloads', 'openPdf', 'Open PDFs in the browser', ON_OFF, true],
 
+  ['System', 'startFullscreen', 'Start in full screen', ON_OFF, true],
   ['System', 'hwAccel', 'Hardware acceleration', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']], 'auto'],
 ];
 
@@ -104,7 +105,7 @@ function saveSettings() {
 function mainSettings() {
   return {
     dnt: settings.dnt, thirdPartyCookies: settings.thirdPartyCookies, popups: settings.popups,
-    askDownload: settings.askDownload, openPdf: settings.openPdf, hwAccel: settings.hwAccel,
+    askDownload: settings.askDownload, openPdf: settings.openPdf, hwAccel: settings.hwAccel, startFullscreen: settings.startFullscreen,
     language: settings.language, spellcheck: settings.spellcheck,
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },

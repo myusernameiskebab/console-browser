@@ -66,12 +66,15 @@ const cursorMode = () => !state.overlay && state.mode === 'cursor';
 // Is the cursor over the web page area of a web tab?
 function overPage() {
   if (!isWeb()) return false;
+  if (videoFullscreen()) return true;   // the page fills the whole window
   const r = stageRect();
   return state.cursor.x >= r.left && state.cursor.x < r.right && state.cursor.y >= r.top && state.cursor.y < r.bottom;
 }
 const inPage = () => cursorMode() && overPage();
 // Cursor position inside the web page, for sendInputEvent.
-function pagePt() { const r = stageRect(); return { x: Math.round(state.cursor.x - r.left), y: Math.round(state.cursor.y - r.top) }; }
+function pagePt() {
+  if (videoFullscreen()) return { x: Math.round(state.cursor.x), y: Math.round(state.cursor.y) };
+  const r = stageRect(); return { x: Math.round(state.cursor.x - r.left), y: Math.round(state.cursor.y - r.top) }; }
 
 /* ------------------------------------------------------------------ url helpers */
 function toUrl(input) {
@@ -111,6 +114,8 @@ function ensureView(tab) {
   v.addEventListener('page-title-updated', e => { tab.title = e.title; updateHistoryTitle(v.getURL(), e.title); render(); });
   v.addEventListener('did-start-loading', () => { tab.loading = true; render(); });
   v.addEventListener('did-stop-loading', () => { tab.loading = false; render(); });
+  v.addEventListener('enter-html-full-screen', () => { tab.videoFs = true; liftCursor(); });
+  v.addEventListener('leave-html-full-screen', () => { tab.videoFs = false; liftCursor(); });
   v.addEventListener('dom-ready', () => {
     tab.ready = true; tab.wcId = v.getWebContentsId(); v.setZoomFactor(tab.zoom);
     tab.pointerCss = null;   // a new document drops inserted CSS
@@ -806,6 +811,8 @@ function press(btn, repeat = false, focusOnly = false) {
       return activate(focused);
     case 'B':
       if (ov) return closeOverlay();
+      // A video in full screen: B only leaves full screen, it does not go back.
+      if (videoFullscreen()) return exitVideoFullscreen();
       if (isWeb() && state.mode === 'focus') { state.mode = 'cursor'; setFocus(null); return render(); }
       return actions.back();
     case 'X':
@@ -854,6 +861,24 @@ function press(btn, repeat = false, focusOnly = false) {
 function release(btn) {
   if (btn === 'A' && state.mouseHeld) pageMouseUp();
 }
+
+/* ---- page (video) full screen ----
+ * The page's full-screen element fills the app window (it sits in the browser's
+ * top layer, over the tab strip and toolbar). The cursor is a manual popover so
+ * it can be lifted above that layer. */
+function videoFullscreen() { return !!document.fullscreenElement || !!(activeTab() && activeTab().videoFs); }
+function exitVideoFullscreen() {
+  const v = activeTab().view;
+  const done = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+  if (v) v.executeJavaScript('document.fullscreenElement ? document.exitFullscreen().then(() => 1) : 0', true).then(done, done);
+  else done();
+}
+function liftCursor() {
+  const c = $('#cursor');
+  if (!c.showPopover) return;
+  try { if (c.matches(':popover-open')) c.hidePopover(); if (document.fullscreenElement) c.showPopover(); } catch {}
+}
+document.addEventListener('fullscreenchange', liftCursor);
 
 /* ---- controller vs real mouse ----
  * Using the controller hides the OS pointer (also inside web pages); moving the
