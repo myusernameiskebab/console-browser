@@ -1,80 +1,83 @@
-# Console Browser
+# Console Browser (prototype)
 
-A controller-first, couch-readable web browser in the style of a console
-browser, for **Windows and Linux**, built on **Firefox**. Because it is real
-Firefox, Firefox extensions from addons.mozilla.org install and work normally.
-
-> The earlier Chromium (Electron) version lives on the `electron` branch.
-
-## How it works
-
-Console Browser is your installed Firefox, started with its own profile and a
-built-in add-on:
-
-- `firefox/profile-template/` – a big, console-style tab strip and toolbar
-  (`userChrome.css`) and preferences (`user.js`). Copied into
-  `firefox/profile/` at every launch, so your normal Firefox profile isn't touched.
-- `firefox/extension/` – the **Console Browser Controller** add-on:
-  - `controller.js` runs in every page: gamepad cursor, hold-A drag and text
-    selection, scrolling, on-screen keyboard, menu, right-click menu, and a
-    controller-friendly list for `<select>` dropdowns
-  - `background.js` handles tabs, zoom, full screen, search and the dark theme
-  - `pages/` – the Start page (new tab and home) and the Welcome controller guide
-- `scripts/launch.mjs` – finds Firefox and starts it with that profile and
-  add-on, using Mozilla's `web-ext` tool.
+A controller-first, couch-readable web browser inspired by the console browsing
+experience, for **Windows and Linux**, built on Chromium via **Electron**.
 
 ## Run
 
-Needs **Firefox** (https://www.mozilla.org/firefox/) and **Node.js 20+**.
+Needs Node.js 20+.
 
-- Windows: double-click `launch-windows.bat` (or `npm install` then `npm start`)
-- Linux: `./launch-linux.sh` (or `npm install` then `npm start`)
-- Windowed instead of full screen: add `--windowed`, or `npm run start:windowed`
-- Firefox somewhere unusual: set `FIREFOX=C:\path\to\firefox.exe`
+```bash
+npm install
+npm start               # fullscreen
+npm run start:windowed  # in a window (handy while developing)
+npm run start:kiosk     # kiosk mode: fullscreen, no way to leave except Menu > Exit
+```
 
-Plug in an Xbox (or any "standard mapping") controller and press a button.
+Plug in an Xbox (or any XInput / "standard mapping") controller and press any
+button so Chromium exposes it.
 
 ## Controls
 
-| Controller | What it does |
-|---|---|
-| Left stick | Move the cursor (move focus on the Start page and in menus) |
-| A | Click. **Hold A** to hold the left button: drag, select text |
-| B | Back / close |
-| X | Right-click menu; backspace on the keyboard; remove a favorite tile |
-| Y | Address bar (on-screen keyboard); space on the keyboard |
-| LT / RT | Zoom out / in (LT is Shift on the keyboard) |
-| Right stick, D-pad up/down | Scroll |
-| LB / RB | Previous / next tab |
-| View | Full screen on/off |
-| Menu | Menu (new/close tab, favorites, cursor speed, extensions, guide); Enter on the keyboard |
+| Controller | What it does | Keyboard fallback |
+|---|---|---|
+| Left stick | Move the cursor on web pages, move focus in menus. Push past the top of the page to reach the toolbar and tabs | – |
+| D-pad | Move focus between buttons/tiles (on pages: up/down scroll) | Arrow keys |
+| A | Select / click. **Hold A** to hold the left mouse button (drag, select text) | Enter |
+| B | Back / close | Esc |
+| X | Right-click menu on pages; close a focused tab; remove a focused favorite; backspace on keyboard | – |
+| Y | Address bar; space on keyboard | F6 |
+| LT / RT | Zoom out / in (LT is Shift on the keyboard) | `-` / `=` |
+| Right stick | Scroll | – |
+| LB / RB | Previous / next tab | `[` / `]` |
+| View | Full screen on/off | F11 |
+| Menu | Menu (new/close tab, favorites, zoom, cursor speed, extensions, guide); Enter on keyboard | F3 |
 
-Clicking a text field opens the on-screen keyboard. A real mouse and keyboard
-work as usual.
+Cursor speed (Slow / Medium / Fast, default Medium) is in the ⋯ menu.
+
+Clicking a text field on a web page opens the on-screen keyboard automatically.
 
 ## Extensions
 
-Open **Menu → Get Firefox extensions** (addons.mozilla.org) and install any
-Firefox extension. They stay in the Console Browser profile between launches.
-The add-on manager (`about:addons`) needs a mouse or keyboard, because Firefox
-doesn't let add-ons run on its internal pages.
+Menu → **Extensions** → **Open extensions folder**, put an unpacked extension
+folder (one with a `manifest.json`) or a `.zip` of one in there, then choose
+**Reload extensions** and reload the page.
 
-## Known limits
+Electron runs Chrome-style extensions but supports only part of the extension
+API: content scripts, `storage`, `runtime`, `scripting`, `webRequest`, and
+parts of `tabs` work; toolbar buttons and popups are not shown, and the Chrome
+Web Store can't install into it. Extensions that mainly change pages (dark
+mode, page tweaks, many ad and tracker blockers' content filtering) work best.
+Many Firefox add-ons are cross-browser: rename the `.xpi` to `.zip`, drop it in
+the folder, and it loads if it doesn't rely on Firefox-only APIs.
 
-- The controller can't reach Firefox's own toolbar or `about:` pages; use the
-  Menu, Y, LB/RB and B instead.
-- Clicks are synthesized in the page, so a few sites that only accept "trusted"
-  input (some games, CAPTCHAs, drag-and-drop file uploads) may need a mouse.
-  Pop-ups opened by a controller click may be blocked.
-- Gamepads only work on secure (`https://`) pages and the built-in pages.
-- The controller add-on loads as a temporary add-on each launch (that's how
-  `web-ext` runs unsigned add-ons on regular Firefox). To install it
-  permanently, sign it on addons.mozilla.org: `npx web-ext sign`.
-- The Snap version of Firefox on Ubuntu may refuse custom profiles. Use the
-  Mozilla .deb or tarball.
+## Branches
 
-## Development
+- `main` – this Electron (Chromium) version
+- `firefox` – an experimental version that runs on real Firefox
 
-- `npm run lint` – validate the add-on
-- `node test/controller.test.mjs` – drives `controller.js` with a fake gamepad
-  in headless Chromium (needs `playwright`) and saves screenshots
+## Package installers
+
+```bash
+npm run dist:linux   # AppImage + .deb  (run on Linux)
+npm run dist:win     # NSIS installer + portable .exe  (run on Windows)
+```
+
+## How it works
+
+- `src/main.js` – Electron main process: one fullscreen/kiosk window, locks down
+  every `<webview>` (no Node, sandboxed), turns pop-ups into new tabs.
+- `src/shell/` – the console UI: home screen, tabs, spatial focus navigation,
+  Gamepad API polling loop, virtual cursor (sends real mouse events into the
+  page), on-screen keyboard.
+- Pages render in `<webview>` tags so the cursor, keyboard and tab switcher can
+  draw on top of them.
+- `test/smoke.js` – drives the real app headlessly and writes screenshots:
+  `npx electron test/smoke.js --windowed` (serve `test/` on port 8765 first).
+
+## Known gaps (prototype)
+
+- Not yet tested with a physical controller on Windows/Linux.
+- No history, downloads UI, settings page or per-site zoom yet.
+- Default search engine is DuckDuckGo (`SEARCH_URL` in `src/shell/app.js`).
+- DRM video (Netflix etc.) needs Widevine, which stock Electron doesn't ship.
