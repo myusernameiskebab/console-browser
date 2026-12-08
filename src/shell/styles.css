@@ -212,3 +212,19 @@ body.pad-active, body.pad-active * { cursor: none !important; }
 #settings-title { font-size: 34px; font-weight: 600; margin: 4px 0 24px; }
 #settings-content .row { border-radius: 6px; }
 #settings-content h3:first-child { margin-top: 0; }
+
+.page .row.na .v { color: #8a8f98; font-style: italic; }
+#settings-content .page-hint { margin: -4px 0 12px; }
+
+/* ---------- vertical tabs (Settings > Tabs and browsing > Browser layout) ---------- */
+body.vertical-tabs { --vtabs-w: 330px; --chrome-h: var(--toolbar-h); }
+body.vertical-tabs #tabstrip { position: fixed; left: 0; top: 0; bottom: 0; width: var(--vtabs-w); height: auto; flex-direction: column; align-items: stretch; padding: 14px 10px; gap: 6px; overflow: hidden; }
+body.vertical-tabs #tabstrip-tabs { flex-direction: column; height: auto; align-items: stretch; overflow-y: auto; flex: 0 1 auto; gap: 4px; }
+body.vertical-tabs #tabstrip-tabs::-webkit-scrollbar { display: none; }
+body.vertical-tabs .tab { width: 100%; min-width: 0; flex: none; height: 56px; border-radius: 6px; }
+body.vertical-tabs .ts-new { width: 100%; height: 56px; text-align: left; padding-left: 20px; border-radius: 6px; flex: none; }
+body.vertical-tabs #toolbar { margin-left: var(--vtabs-w); }
+body.vertical-tabs #stage { left: var(--vtabs-w); }
+#settings-content .row .t { white-space: normal; line-height: 1.25; }
+#settings-content .row .v { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+body.vertical-tabs #settings-nav { width: 380px; }

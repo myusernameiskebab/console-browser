@@ -14,15 +14,31 @@ const SEARCH_ENGINES = {
   brave: ['Brave Search', 'https://search.brave.com/search?q='],
   ecosia: ['Ecosia', 'https://www.ecosia.org/search?q='],
   startpage: ['Startpage', 'https://www.startpage.com/do/search?q='],
+  perplexity: ['Perplexity', 'https://www.perplexity.ai/search?q='],
+  wikipedia: ['Wikipedia (en)', 'https://en.wikipedia.org/w/index.php?search='],
 };
+// Address bar shortcuts: "@google cats", "* news" ... Each can be turned off in Settings > Search.
+const ADDRESS_SHORTCUTS = [
+  ['google', 'Google', ['@google']],
+  ['bing', 'Bing', ['@bing']],
+  ['ddg', 'DuckDuckGo', ['@duckduckgo', '@ddg']],
+  ['perplexity', 'Perplexity', ['@perplexity']],
+  ['wikipedia', 'Wikipedia (en)', ['@wikipedia']],
+  ['bookmarks', 'Favorites', ['@bookmarks', '@favorites', '*']],
+  ['tabs', 'Tabs', ['@tabs', '%']],
+  ['history', 'History', ['@history', '^']],
+  ['actions', 'Actions', ['@actions', '>']],
+];
 
 const PERMISSION_OPTIONS = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block']];
 
 // Settings categories, in sidebar order (laid out like Edge's settings).
 const SETTINGS_CATEGORIES = [
   ['Profiles', '👤'],
-  ['Privacy, search, and services', '🔒'],
+  ['Privacy and security', '🔒'],
+  ['Search', '🔍'],
   ['Appearance', '🎨'],
+  ['Tabs and browsing', '🗂'],
   ['Start, home, and new tabs', '🏠'],
   ['Share, copy and paste', '📋'],
   ['Cookies and site permissions', '🛡'],
@@ -34,6 +50,22 @@ const SETTINGS_CATEGORIES = [
   ['About Console Browser', 'ⓘ'],
 ];
 
+// Sub-headings inside a category, in order. A setting's category is written 'Category › Group'.
+const SETTINGS_GROUPS = {
+  'Privacy and security': ['Tracking protection', 'Browsing data', 'History', 'Additional protections', 'HTTPS-Only Mode', 'Proxy', 'Deceptive content and dangerous software', 'Certificates'],
+  'Search': ['', 'Additional search engines', 'Search suggestions'],
+  'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media', 'Performance'],
+};
+const SETTINGS_GROUP_NOTES = {
+  'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Console Browser blocks known trackers as you browse.',
+  'Browsing data': 'Manage your cookies, history, cache and website data.',
+  'History': 'Choose what Console Browser remembers when you close it.',
+  'HTTPS-Only Mode': 'Only use secure (https) connections to websites, except for the sites you allow.',
+  'Proxy': 'Configure how Console Browser connects to the internet. Changing this may cause connection issues.',
+  'Additional search engines': 'Type a shortcut in the address bar before your search, for example "@wikipedia consoles" or "% youtube".',
+  'Search suggestions': 'Suggestions while typing in the address bar are not built yet.',
+};
+
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 const OFF_ON = [[false, 'Off'], [true, 'On']];
 
@@ -41,9 +73,30 @@ const OFF_ON = [[false, 'Off'], [true, 'On']];
 const SETTING_DEFS = [
   ['Profiles', 'profileName', 'Profile name', 'name', ''],
 
-  ['Privacy, search, and services', 'search', 'Search engine used in the address bar', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
-  ['Privacy, search, and services', 'dnt', 'Ask sites not to track me (Do Not Track + GPC)', ON_OFF, true],
-  ['Privacy, search, and services', 'clearOnExit', 'Clear history when closing', OFF_ON, false],
+  ['Privacy and security › Tracking protection', 'tracking', 'Enhanced tracking protection', [['standard', 'Standard'], ['strict', 'Strict (blocks more, may break some sites)'], ['off', 'Off']], 'standard'],
+  ['Privacy and security › Browsing data', 'clearCookiesOnExit', 'Delete cookies and site data when Console Browser closes', OFF_ON, false],
+  ['Privacy and security › History', 'historyMode', 'Console Browser will', [['remember', 'Remember history'], ['session', 'Clear history when closing'], ['never', 'Never remember history']], 'remember'],
+  ['Privacy and security › Additional protections', 'dnt', 'Tell websites not to sell or share my data (GPC + Do Not Track)', ON_OFF, true],
+  ['Privacy and security › Additional protections', 'doh', 'DNS over HTTPS', [['auto', 'Default protection (when available)'], ['secure', 'Max protection (always, Cloudflare)'], ['off', 'Off']], 'auto'],
+  ['Privacy and security › HTTPS-Only Mode', 'httpsOnly', 'HTTPS-Only Mode', [[false, "Don't enable"], [true, 'Enable in all tabs']], false],
+  ['Privacy and security › Proxy', 'proxyMode', 'Proxy', [['system', 'Use system proxy settings'], ['direct', 'No proxy'], ['manual', 'Manual proxy']], 'system'],
+  ['Privacy and security › Proxy', 'proxyServer', 'Proxy server (host:port)', 'name', '', () => settings.proxyMode === 'manual'],
+  ['Privacy and security › Deceptive content and dangerous software', 'safeBrowsing', 'Block dangerous and deceptive sites', 'na', null],
+  ['Privacy and security › Deceptive content and dangerous software', 'blockRiskyDownloads', 'Block risky file types (.bat .cmd .scr .vbs .ps1 .hta .jar)', ON_OFF, true],
+
+  ['Search', 'search', 'Default search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
+  ['Search', 'showSearchTerms', 'Show search terms in the address bar on results pages', ON_OFF, true],
+  ...ADDRESS_SHORTCUTS.map(([k, name, keys]) => ['Search › Additional search engines', 'sc_' + k, `${name}   ${keys.join(', ')}`, ON_OFF, true]),
+  ['Search › Search suggestions', 'suggestions', 'Show search suggestions', 'na', null],
+  ['Search › Search suggestions', 'suggestHistory', 'Suggest from browsing history, favorites and open tabs', 'na', null],
+
+  ['Tabs and browsing › Browser layout', 'tabLayout', 'Browser layout', [['horizontal', 'Horizontal tabs (at the top)'], ['vertical', 'Vertical tabs (on the side)']], 'horizontal'],
+  ['Tabs and browsing › Tabs', 'switchToNewTab', 'When opening a link in a new tab, switch to it immediately', ON_OFF, true],
+  ['Tabs and browsing › Tabs', 'confirmCloseTabs', 'Ask before closing multiple tabs', ON_OFF, true],
+  ['Tabs and browsing › Tabs', 'tabPreviews', 'Show an image preview when you hover on a tab', 'na', null],
+  ['Tabs and browsing › Page navigation', 'selectionActions', 'Show actions menu when selecting text', ON_OFF, true],
+  ['Tabs and browsing › Page navigation', 'linkPreviews', 'Link previews', 'na', null],
+  ['Tabs and browsing › Media', 'drm', 'Play DRM-controlled content (Netflix, Spotify…)', 'na', null],
 
   ['Appearance', 'theme', 'Page colour', [['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'blue'],
   ['Appearance', 'tabClose', 'Show close button on tabs', [['all', 'All tabs'], ['active', 'Active tab only']], 'all'],
@@ -92,6 +145,8 @@ const settings = (() => {
   // carry over the older stand-alone cursor speed setting
   const oldSpeed = load('cursorSpeed', null);
   if (oldSpeed && !('cursorSpeed' in saved)) s.cursorSpeed = oldSpeed;
+  if (saved.clearOnExit && !('historyMode' in saved)) s.historyMode = 'session';
+  s.httpsExceptions = saved.httpsExceptions || [];   // hosts allowed over plain http
   s.sitePermissions = saved.sitePermissions || {};   // { origin: { permission: 'allow'|'block' } }
   return s;
 })();
@@ -107,6 +162,9 @@ function mainSettings() {
     dnt: settings.dnt, thirdPartyCookies: settings.thirdPartyCookies, popups: settings.popups,
     askDownload: settings.askDownload, openPdf: settings.openPdf, hwAccel: settings.hwAccel, startFullscreen: settings.startFullscreen,
     language: settings.language, spellcheck: settings.spellcheck,
+    tracking: settings.tracking, clearCookiesOnExit: settings.clearCookiesOnExit, doh: settings.doh,
+    httpsOnly: settings.httpsOnly, httpsExceptions: settings.httpsExceptions,
+    proxyMode: settings.proxyMode, proxyServer: settings.proxyServer, blockRiskyDownloads: settings.blockRiskyDownloads,
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },
     sitePermissions: settings.sitePermissions,
@@ -121,6 +179,7 @@ function setSetting(key, value) {
 
 function cycleSetting(key) {
   const def = SETTING_DEFS.find(d => d[1] === key);
+  if (!Array.isArray(def[3])) return;
   const opts = def[3];
   const i = opts.findIndex(o => o[0] === settings[key]);
   setSetting(key, opts[(i + 1) % opts.length][0]);
@@ -128,6 +187,7 @@ function cycleSetting(key) {
 
 function settingLabel(key) {
   const def = SETTING_DEFS.find(d => d[1] === key);
+  if (def && def[3] === 'na') return 'Not available yet';
   if (def && (def[3] === 'text' || def[3] === 'name')) return settings[key] || 'Not set · press A to type it';
   const o = def && def[3].find(o => o[0] === settings[key]);
   return o ? o[1] : String(settings[key]);

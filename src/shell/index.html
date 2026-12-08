@@ -185,6 +185,17 @@
   </div>
 
   <!-- Site permission prompt -->
+  <div class="overlay" id="confirm-overlay" data-layer="confirm" hidden>
+    <div class="panel perm">
+      <h3>Close tabs?</h3>
+      <p id="confirm-text"></p>
+      <div class="perm-buttons">
+        <button data-nav data-action="confirmquit">Close tabs and exit</button>
+        <button data-nav data-action="confirmcancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div class="overlay" id="perm-overlay" data-layer="perm" hidden>
     <div class="panel perm">
       <h3>Permission request</h3>

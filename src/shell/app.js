@@ -80,15 +80,69 @@ function pagePt() {
 function toUrl(input) {
   const s = input.trim();
   if (!s) return null;
+  // "@google cats", "@ddg cats": search with that engine.
+  const sc = parseShortcut(s);
+  if (sc && SEARCH_ENGINES[sc.name]) return SEARCH_ENGINES[sc.name][1] + encodeURIComponent(sc.query);
   if (/^[a-z]+:\/\//i.test(s) || /^about:/i.test(s)) return s;
   if (/^localhost(:\d+)?(\/|$)/i.test(s)) return 'http://' + s;
   if (!/\s/.test(s) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(s)) return 'https://' + s;
   return searchUrl(s);
 }
+// Address bar shortcut at the start of the text, if it is turned on in Settings > Search.
+function parseShortcut(text) {
+  for (const [name, , keys] of ADDRESS_SHORTCUTS) {
+    if (settings['sc_' + name] === false) continue;
+    for (const k of keys) {
+      const lower = text.toLowerCase();
+      if (lower === k || lower.startsWith(k + ' ') || (k.length === 1 && lower.startsWith(k))) return { name, query: text.slice(k.length).trim() };
+    }
+  }
+  return null;
+}
+// Shortcuts that act on the browser itself instead of searching the web. Returns true if handled.
+const ACTION_WORDS = [['settings', 'settings'], ['history', 'history'], ['downloads', 'downloads'], ['extensions', 'extensions'], ['new tab', 'newtab'], ['close tab', 'closetab'], ['reload', 'reload'], ['full screen', 'fullscreen'], ['fullscreen', 'fullscreen'], ['start', 'start'], ['guide', 'welcome'], ['exit', 'quit'], ['quit', 'quit']];
+function runLocalShortcut(text) {
+  const sc = parseShortcut(text.trim());
+  if (!sc || SEARCH_ENGINES[sc.name]) return false;
+  const q = sc.query.toLowerCase();
+  const has = s => (s || '').toLowerCase().includes(q);
+  if (sc.name === 'bookmarks') {
+    const f = state.favorites.find(f => has(f.title) || has(f.url));
+    if (f) navigate(activeTab(), f.url); else { showPage('start'); toast(q ? `No favorite matches "${sc.query}"` : 'Your favorites'); }
+  } else if (sc.name === 'tabs') {
+    const i = state.tabs.findIndex((t, n) => n !== state.active && (has(t.title) || has(t.url)));
+    if (i >= 0) switchTab(i); else toast(`No open tab matches "${sc.query}"`);
+  } else if (sc.name === 'history') {
+    historyFilter = sc.query; openInternal('history');
+  } else if (sc.name === 'actions') {
+    const hit = ACTION_WORDS.find(([w]) => w.startsWith(q) || q.startsWith(w));
+    if (hit && actions[hit[1]]) actions[hit[1]](); else toast('Actions: ' + ACTION_WORDS.map(a => a[0]).join(', '));
+  }
+  return true;
+}
+// The words searched for, when a URL is a results page of a known search engine.
+function searchTermsOf(url) {
+  try {
+    const u = new URL(url);
+    for (const [, base] of Object.values(SEARCH_ENGINES)) {
+      const b = new URL(base + 'x');
+      if (u.hostname !== b.hostname || u.pathname !== b.pathname) continue;
+      const param = [...b.searchParams.keys()][0];
+      const q = u.searchParams.get(param);
+      if (q) return q;
+    }
+  } catch {}
+  return null;
+}
 function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } }
 
 /* ------------------------------------------------------------------ tabs */
 // target: a URL, or 'start' / 'welcome' for the built-in pages.
+// Links opened in a new tab: switch to it or not, per Settings > Tabs and browsing.
+function openInNewTab(url) {
+  newTab(url, settings.switchToNewTab !== false);
+  if (settings.switchToNewTab === false) toast('Opened in a new tab');
+}
 function newTab(target = 'start', activate = true) {
   const tab = { id: nextTabId++, page: 'start', url: '', title: 'Start', view: null, zoom: settings.zoom };
   state.tabs.push(tab);
@@ -216,7 +270,15 @@ const actions = {
     toast(`Cursor speed: ${SPEED_NAMES[settings.cursorSpeed]}`);
   },
   fullscreen() { closeOverlay(); window.host.toggleFullscreen(); },
-  quit() { window.host.quit(); },
+  quit() {
+    if (settings.confirmCloseTabs && state.tabs.length > 1 && state.overlay !== 'confirm') {
+      $('#confirm-text').textContent = `Close ${state.tabs.length} tabs and exit Console Browser?`;
+      return openOverlay('confirm');
+    }
+    window.host.quit();
+  },
+  confirmquit() { window.host.quit(); },
+  confirmcancel() { closeOverlay(); },
 };
 
 function openInternal(page) {
@@ -261,7 +323,7 @@ function closeOverlay() {
 function openContextMenu(p) {
   const items = [];
   if (p.linkURL) {
-    items.push(['Open link in new tab', () => newTab(p.linkURL)]);
+    items.push(['Open link in new tab', () => openInNewTab(p.linkURL)]);
     items.push(['Open link', () => navigate(activeTab(), p.linkURL)]);
     items.push(['Copy link', () => { window.host.copy(p.linkURL); toast('Link copied'); }]);
   }
@@ -295,7 +357,8 @@ function render() {
   renderStrip();
   const addr = $('#address');
   addr.classList.toggle('has-url', isWeb(t));
-  $('#address-text').textContent = isWeb(t) ? t.url : 'Search or enter web address';
+  const terms = isWeb(t) && settings.showSearchTerms && searchTermsOf(t.url);
+  $('#address-text').textContent = terms || (isWeb(t) ? t.url : 'Search or enter web address');
   $('#lock').hidden = !(isWeb(t) && /^https:/.test(t.url));
   for (const page of Object.keys(PAGE_TITLES)) $(`#${page}-page`).hidden = t.page !== page;
   if (t.page !== state.shownPage || t.id !== state.shownTab) {
@@ -636,6 +699,7 @@ function oskSubmit() {
   if (o.target === 'settingssearch') { closeOverlay(); settingsQuery = o.text.trim(); renderSettingsPage(); setFocus(null); setFocus($('#settings-list [data-nav]') || $('#settings-search')); return; }
   if (o.target === 'history') { closeOverlay(); historyFilter = o.text.trim(); renderHistoryPage(); setFocus(null); focusDefault(); return; }
   if (o.target === 'address') {
+    if (runLocalShortcut(o.text)) { closeOverlay(); return; }
     const url = toUrl(o.text);
     closeOverlay();
     if (url) navigate(activeTab(), url);
@@ -713,6 +777,7 @@ function moveCursor(dx, dy) {
   placeCursor();
   const v = activeTab().view, over = overPage();
   // While A is held, moves carry the left button so pages see a drag (text selection, sliders...).
+  if (state.mouseHeld) state.mouseHeld.moved += Math.abs(dx) + Math.abs(dy);
   if (v && isWeb() && (over || state.mouseHeld)) {
     const p = pagePt();
     v.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y, modifiers: state.mouseHeld ? ['leftbuttondown'] : [] });
@@ -754,7 +819,7 @@ function pageMouseDown() {
   const now = performance.now();
   const clickCount = now - lastDown.t < 400 && Math.hypot(x - lastDown.x, y - lastDown.y) < 12 ? 2 : 1;
   lastDown = { t: now, x, y };
-  state.mouseHeld = { clickCount };
+  state.mouseHeld = { clickCount, moved: 0 };
   rumble();
   $('#cursor').classList.add('down');
   v.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount });
@@ -768,6 +833,13 @@ function pageMouseUp() {
   const { x, y } = pagePt();
   v.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: held.clickCount });
   afterPageClick();
+  // Text selected by dragging (or double click): offer Copy / Search, like a selection actions menu.
+  if (settings.selectionActions && (held.moved > 8 || held.clickCount > 1)) {
+    setTimeout(async () => {
+      const sel = await v.executeJavaScript('String(getSelection())').catch(() => '');
+      if (sel && sel.trim() && !state.overlay) openContextMenu({ selectionText: sel.trim() });
+    }, 220);
+  }
 }
 function pageClick(button = 'left') {
   const v = activeTab().view;
@@ -1045,7 +1117,8 @@ async function boot() {
   buildOsk();
   renderTiles();
   renderSpeed();
-  window.host.onOpenTab(url => newTab(url));
+  window.host.onOpenTab(url => openInNewTab(url));
+  window.host.onToast(msg => toast(msg));
   window.host.onPopupBlocked(() => toast('Pop-up blocked'));
   applyGlyphs();
   window.host.onContextMenu(p => {

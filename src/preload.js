@@ -25,4 +25,8 @@ contextBridge.exposeInMainWorld('host', {
   onContextMenu: (cb) => ipcRenderer.on('context-menu', (_e, p) => cb(p)),
   onOpenTab: (cb) => ipcRenderer.on('open-tab', (_e, url) => cb(url)),
   onOsMouseMoved: (cb) => ipcRenderer.on('os-mouse-moved', () => cb()),
+  onToast: (cb) => ipcRenderer.on('toast', (_e, msg) => cb(msg)),
+  openCertificates: () => ipcRenderer.invoke('open-certificates'),
+  cacheSize: () => ipcRenderer.invoke('cache-size'),
+  trackerCount: () => ipcRenderer.invoke('tracker-count'),
 });

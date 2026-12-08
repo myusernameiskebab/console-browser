@@ -46,7 +46,7 @@ app.on('browser-window-created', (_e, win) => {
       await js(`press('B'); actions.settings()`); await wait(400); await shot('9-settings');
       report.settingsRows = await js(`document.querySelectorAll('#settings-list .row').length`);
       report.settingsCats = await js(`[...document.querySelectorAll('.scat')].map(e=>e.dataset.scat)`);
-      await js(`selectSettingsCat('Privacy, search, and services')`); await wait(200); await shot('9a-settings-privacy');
+      await js(`selectSettingsCat('Search')`); await wait(200); await shot('9a-settings-privacy');
       await js(`activateSettingRow(document.querySelector('[data-setting="search"]'))`);
       report.searchAfterCycle = await js(`settings.search + ' ' + toUrl('hello world')`);
       await js(`selectSettingsCat('Controller'); setSetting('cursorSpeed','advanced'); renderSettingsPage()`); await wait(200);
@@ -87,6 +87,23 @@ app.on('browser-window-created', (_e, win) => {
       await js(`controllerUsed(); state.mode='cursor'; state.cursor={x:640,y:450}; moveCursor(0,0); render()`); await wait(200); await shot('15-video-fs');
       await js(`press('B')`); await wait(1000);
       report.afterB = await js(`JSON.stringify({fs: !!document.fullscreenElement, tabFs: activeTab().videoFs, sameUrl: activeTab().url === ${JSON.stringify(urlBefore)}})`);
+      // Search shortcuts, search terms, Firefox-style settings categories
+      report.shortcuts = await js(`[toUrl('@wikipedia xbox'), toUrl('@ddg cats'), searchTermsOf('https://duckduckgo.com/?q=hello%20there&ia=web'), searchTermsOf('https://en.wikipedia.org/w/index.php?search=xbox')].join(' | ')`);
+      await js(`runLocalShortcut('% settings')`); await wait(200);
+      report.tabShortcut = await js(`activeTab().page`);
+      await js(`switchTab(1)`);
+      report.tracker = await js(`activeTab().view.executeJavaScript("fetch('https://www.google-analytics.com/collect').then(()=>'loaded',()=>'blocked')").then(async r => r + ' count=' + await window.host.trackerCount())`);
+      await js(`actions.settings()`); await wait(200);
+      for (const c of ['Privacy and security', 'Search', 'Tabs and browsing']) {
+        await js(`selectSettingsCat(${JSON.stringify(c)})`); await wait(300);
+        await shot('16-settings-' + c.split(' ')[0].toLowerCase());
+        report['rows_' + c.split(' ')[0]] = await js(`document.querySelectorAll('#settings-list .row').length + ' rows, ' + document.querySelectorAll('#settings-list h3').length + ' groups'`);
+      }
+      await js(`setSetting('tabLayout','vertical')`); await wait(300); await shot('17-vertical-tabs');
+      await js(`setSetting('tabLayout','horizontal')`);
+      await js(`actions.quit()`); await wait(200);
+      report.quitConfirm = await js(`state.overlay + ' | ' + document.getElementById('confirm-text').textContent`);
+      await js(`press('B')`);
       // Cursor over the toolbar: A clicks the address bar.
       await js(`const r=document.getElementById('address').getBoundingClientRect(); state.cursor={x:r.left+200,y:r.top+r.height/2+400}; moveCursor(0,-400)`); await wait(200); await shot('7-bar');
       report.hoverAddress = await js(`hovered && hovered.id`);

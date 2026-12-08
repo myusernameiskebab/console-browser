@@ -7,7 +7,7 @@ const HISTORY_MAX = 5000;
 let historyItems = load('history', []);   // newest first: { url, title, t }
 
 function addHistory(url, title) {
-  if (!/^https?:/.test(url)) return;
+  if (!/^https?:/.test(url) || settings.historyMode === 'never') return;
   const top = historyItems[0];
   if (top && top.url === url && Date.now() - top.t < 30 * 60 * 1000) { top.t = Date.now(); if (title) top.title = title; }
   else historyItems.unshift({ url, title: title || hostOf(url), t: Date.now() });
@@ -126,8 +126,11 @@ let settingsQuery = '';
 
 // Every row of a category: { key } for a setting, { label, value, fn } for an action.
 function settingsRows(cat) {
-  const rows = SETTING_DEFS.filter(d => d[0] === cat && (!d[5] || d[5]())).map(d => ({ key: d[1], label: d[2] }));
-  const act = (label, value, fn) => rows.push({ label, value, fn });
+  const groupOf = c => (c.split(' › ')[1] || '');
+  const rows = SETTING_DEFS.filter(d => d[0].split(' › ')[0] === cat && (!d[5] || d[5]())).map(d => ({ key: d[1], label: d[2], group: groupOf(d[0]) }));
+  let group = '';
+  const act = (label, value, fn) => rows.push({ label, value, fn, group });
+  const at = g => { group = g; };
   switch (cat) {
     case 'Profiles':
       act('Favorites', `${state.favorites.length} sites`, () => showPage('start'));
@@ -135,7 +138,11 @@ function settingsRows(cat) {
       act('Downloads', `${downloads.length} files`, () => showPage('downloads'));
       act('Extensions', '', () => actions.extensions());
       break;
-    case 'Privacy, search, and services':
+    case 'Privacy and security':
+      at('Tracking protection');
+      act('Trackers blocked since start', `${trackersBlocked}`, () => {});
+      at('Browsing data');
+      act('Cached images and files', cacheSizeText, () => {});
       act('Clear browsing history', '', () => { clearHistory(); toast('History cleared'); });
       act('Clear cookies and site data', 'Signs you out of sites', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
       act('Clear cached images and files', '', () => window.host.clearData('cache').then(() => toast('Cache cleared')));
@@ -143,6 +150,26 @@ function settingsRows(cat) {
         clearHistory(); downloads = []; saveDownloads();
         await window.host.clearData('all'); toast('All browsing data cleared');
       });
+      at('HTTPS-Only Mode');
+      act('Allow the current site over http', isWeb() && /^https?:/.test(activeTab().url) ? hostOf(activeTab().url) : 'Open a website first', () => {
+        const t = activeTab(); if (!isWeb(t)) return toast('Open a website first');
+        const h = new URL(t.url).hostname;
+        if (!settings.httpsExceptions.includes(h)) settings.httpsExceptions.push(h);
+        saveSettings(); toast(`${h} can use http`); renderSettingsPage();
+      });
+      act('Manage exceptions: clear all', `${settings.httpsExceptions.length} sites`, () => { settings.httpsExceptions = []; saveSettings(); toast('HTTPS-Only exceptions cleared'); renderSettingsPage(); });
+      at('Certificates');
+      act('Manage certificates', 'Opens your system certificate manager', () => window.host.openCertificates().then(err => err && toast(err)));
+      break;
+    case 'Search':
+      at('Additional search engines');
+      act('How to use', 'Y address bar, then type e.g. "@wikipedia xbox"', () => actions.address());
+      break;
+    case 'Tabs and browsing':
+      at('Keyboard shortcuts');
+      for (const [k, v] of [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+L / F6', 'Address bar'], ['Ctrl+H / Ctrl+J', 'History / Downloads'], ['Ctrl+,', 'Settings'], ['F11', 'Full screen'], ['[ and ]', 'Previous / next tab']]) act(k, v, () => {});
+      at('Performance');
+      act('Use recommended performance settings', settings.hwAccel === 'auto' ? 'On' : 'Off', () => { setSetting('hwAccel', 'auto'); renderSettingsPage(); });
       break;
     case 'Appearance':
       act('Favorites on the Start page: reset to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
@@ -174,8 +201,12 @@ function settingsRows(cat) {
       act('Built on Electron and Chromium', 'Open source components', () => {});
       break;
   }
+  const order = SETTINGS_GROUPS[cat];
+  if (order) rows.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));   // stable
   return rows;
 }
+let trackersBlocked = 0, cacheSizeText = '…';
+function refreshCacheSize() { window.host.trackerCount().then(n => { trackersBlocked = n; }); window.host.cacheSize().then(n => { cacheSizeText = n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`; if (activeTab().page === 'settings' && settingsCat === 'Privacy and security') renderSettingsPage(); }); }
 
 function renderSettingsPage() {
   const nav = $('#settings-cats'), wrap = $('#settings-list');
@@ -200,6 +231,7 @@ function renderSettingsPage() {
     b.innerHTML = '<span class="t"></span><span class="v"></span>';
     b.querySelector('.t').textContent = r.label;
     b.querySelector('.v').textContent = r.key ? settingLabel(r.key) : (r.value || '›');
+    if (r.key && SETTING_DEFS.find(d => d[1] === r.key)[3] === 'na') b.classList.add('na');
     if (r.fn) b._run = r.fn;
     wrap.appendChild(b);
   };
@@ -217,7 +249,15 @@ function renderSettingsPage() {
     addRow({ label: 'Clear search', value: '', fn: () => { settingsQuery = ''; renderSettingsPage(); setFocus($('#settings-search')); } }, 'search');
   } else {
     $('#settings-title').textContent = settingsCat;
-    settingsRows(settingsCat).forEach(r => addRow(r, settingsCat));
+    let g = '';
+    settingsRows(settingsCat).forEach(r => {
+      if (r.group && r.group !== g) {
+        const h = document.createElement('h3'); h.textContent = r.group; wrap.appendChild(h);
+        if (SETTINGS_GROUP_NOTES[r.group]) { const p = document.createElement('p'); p.className = 'page-hint'; p.textContent = SETTINGS_GROUP_NOTES[r.group]; wrap.appendChild(p); }
+      }
+      g = r.group;
+      addRow(r, settingsCat);
+    });
   }
   if (keep) {
     const el = $('#settings-page').querySelector(`[data-setting="${CSS.escape(keep)}"], [data-scat="${CSS.escape(keep)}"]`);
@@ -226,6 +266,7 @@ function renderSettingsPage() {
 }
 function selectSettingsCat(cat) {
   settingsCat = cat; settingsQuery = '';
+  if (cat === 'Privacy and security') refreshCacheSize();
   renderSettingsPage();
   $('#settings-content').scrollTop = 0;
 }
@@ -237,6 +278,7 @@ function activateSettingRow(el) {
   const key = el.dataset.setting;
   if (key.startsWith('action:')) return el._run && el._run();
   const def = SETTING_DEFS.find(d => d[1] === key);
+  if (def[3] === 'na') return toast(`${def[2]}: not available in Console Browser yet`);
   if (def[3] === 'text' || def[3] === 'name') return openOsk('setting:' + key, settings[key], def[2]);
   cycleSetting(key);
   renderSettingsPage();
@@ -245,6 +287,7 @@ function activateSettingRow(el) {
 // Side effects of settings that the shell handles itself.
 function onSettingChanged(key, value) {
   if (key === 'buttonStyle') applyGlyphs();
+  if (key === 'tabLayout') { applyAppearance(); }
   if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
   if (key === 'hwAccel') { restartNeeded = true; toast('Restart Console Browser to apply (Settings → System)'); }
@@ -282,6 +325,7 @@ function applyAppearance() {
   root.setProperty('--blue', c1); root.setProperty('--blue-2', c2);
   root.setProperty('--cursor-scale', settings.cursorSize || 1);
   document.body.classList.toggle('close-active-only', settings.tabClose === 'active');
+  document.body.classList.toggle('vertical-tabs', settings.tabLayout === 'vertical');
   const cur = $('#cursor');
   cur.classList.toggle('pointer', settings.cursorStyle !== 'circle');
   cur.classList.toggle('circle', settings.cursorStyle === 'circle');
@@ -308,4 +352,4 @@ window.addEventListener('DOMContentLoaded', applyAppearance);
 window.host.onDownload(onDownloadUpdate);
 window.host.onPermissionRequest(onPermissionRequest);
 window.host.settingsChanged(mainSettings());
-window.addEventListener('beforeunload', () => { save('history', settings.clearOnExit ? [] : historyItems); });
+window.addEventListener('beforeunload', () => { save('history', settings.historyMode === 'remember' ? historyItems : []); });

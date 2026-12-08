@@ -165,8 +165,10 @@ let cfg = {
   sitePermissions: {},
 };
 ipcMain.handle('settings-changed', (_e, c) => {
+  const netChanged = ['doh', 'proxyMode', 'proxyServer'].some(k => k in c && c[k] !== cfg[k]);
   cfg = Object.assign(cfg, c);
   applyLanguage();
+  if (netChanged || !networkApplied) applyNetwork();
   if (c.hwAccel && c.hwAccel !== launchPrefs.hwAccel) { launchPrefs.hwAccel = c.hwAccel; saveLaunchPrefs(); }
   if (typeof c.startFullscreen === 'boolean' && c.startFullscreen !== launchPrefs.startFullscreen) { launchPrefs.startFullscreen = c.startFullscreen; saveLaunchPrefs(); }
 });
@@ -191,6 +193,49 @@ function applyLanguage() {
   } catch (e) { console.warn('spellcheck:', e.message); }
 }
 
+// DNS over HTTPS and proxy.
+let networkApplied = false;
+function applyNetwork() {
+  if (!app.isReady()) return;
+  networkApplied = true;
+  try {
+    const mode = cfg.doh === 'off' ? 'off' : cfg.doh === 'secure' ? 'secure' : 'automatic';
+    app.configureHostResolver({ secureDnsMode: mode, secureDnsServers: mode === 'off' ? [] : ['https://cloudflare-dns.com/dns-query'] });
+  } catch (e) { console.warn('doh:', e.message); }
+  const ses = browserSession();
+  const server = (cfg.proxyServer || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const proxy = cfg.proxyMode === 'direct' ? { mode: 'direct' }
+    : cfg.proxyMode === 'manual' && server ? { mode: 'fixed_servers', proxyRules: server }
+    : { mode: 'system' };
+  ses.setProxy(proxy).catch(e => console.warn('proxy:', e.message));
+}
+
+/* Tracking protection: known tracker / ad-tech hosts, blocked when loaded by another site.
+ * Strict also blocks them on their own sites, a few more social trackers, and third-party cookies. */
+const TRACKERS = ['doubleclick.net', 'google-analytics.com', 'googletagmanager.com', 'googlesyndication.com', 'googletagservices.com',
+  'adservice.google.com', 'scorecardresearch.com', 'quantserve.com', 'connect.facebook.net', 'ads-twitter.com', 'analytics.twitter.com',
+  'bat.bing.com', 'hotjar.com', 'mixpanel.com', 'segment.io', 'criteo.com', 'criteo.net', 'taboola.com', 'outbrain.com', 'adnxs.com',
+  'amazon-adsystem.com', 'pubmatic.com', 'rubiconproject.com', 'openx.net', 'moatads.com', 'adsrvr.org', 'bluekai.com', 'krxd.net',
+  'demdex.net', 'omtrdc.net', 'casalemedia.com', 'teads.tv', 'smartadserver.com', '2mdn.net', 'adform.net', 'analytics.tiktok.com',
+  'clarity.ms', 'mc.yandex.ru', 'quantcount.com', 'chartbeat.com', 'branch.io', 'app-measurement.com'];
+const STRICT_EXTRA = ['googleadservices.com', 'px.ads.linkedin.com', 'snap.licdn.com', 'tr.snapchat.com', 'sc-static.net', 'ct.pinterest.com',
+  'static.ads-twitter.com', 'facebook.com/tr', 'platform.twitter.com', 'cdn.mxpnl.com', 'fullstory.com', 'newrelic.com', 'nr-data.net'];
+let trackersBlocked = 0;
+function isTracker(u, strict) {
+  const host = u.hostname, hp = host + u.pathname;
+  const hit = d => d.includes('/') ? hp.startsWith(d) || hp.includes('.' + d) : host === d || host.endsWith('.' + d);
+  return TRACKERS.some(hit) || (strict && STRICT_EXTRA.some(hit));
+}
+const LOCAL_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|[^.]+$)|\.local$/;
+// HTTPS-Only: upgrade http:// pages and resources, except local addresses and the user's exceptions.
+function httpsUpgrade(u) {
+  if (!cfg.httpsOnly || u.protocol !== 'http:' || LOCAL_HOST.test(u.hostname)) return null;
+  if ((cfg.httpsExceptions || []).includes(u.hostname)) return null;
+  u.protocol = 'https:';
+  return u.toString();
+}
+const RISKY_EXT = new Set(['.bat', '.cmd', '.scr', '.vbs', '.vbe', '.ps1', '.hta', '.jar', '.pif', '.com', '.wsf', '.lnk']);
+
 // Rough "same site" check: compare the last two labels of the host name.
 function siteOf(u) {
   try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; }
@@ -203,16 +248,29 @@ const ALWAYS_OK = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-wri
 function setupBrowserSession() {
   const ses = browserSession();
 
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    let u;
+    try { u = new URL(details.url); } catch { return cb({}); }
+    const up = httpsUpgrade(u);
+    if (up) return cb({ redirectURL: up });
+    if (cfg.tracking !== 'off' && details.resourceType !== 'mainFrame' && /^https?:$/.test(u.protocol)) {
+      const strict = cfg.tracking === 'strict';
+      const thirdParty = !details.referrer || siteOf(details.referrer) !== siteOf(details.url);
+      if ((thirdParty || strict) && isTracker(u, strict)) { trackersBlocked++; return cb({ cancel: true }); }
+    }
+    cb({});
+  });
+
   // Do Not Track / Global Privacy Control, and optional third-party cookie blocking.
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
     if (cfg.dnt) { h['DNT'] = '1'; h['Sec-GPC'] = '1'; }
     if (cfg.language) h['Accept-Language'] = acceptLanguage();
-    if (cfg.thirdPartyCookies === 'block' && details.referrer && siteOf(details.referrer) !== siteOf(details.url)) delete h['Cookie'];
+    if ((cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict') && details.referrer && siteOf(details.referrer) !== siteOf(details.url)) delete h['Cookie'];
     cb({ requestHeaders: h });
   });
   ses.webRequest.onHeadersReceived((details, cb) => {
-    if (cfg.thirdPartyCookies === 'block' && details.referrer && siteOf(details.referrer) !== siteOf(details.url) && details.responseHeaders) {
+    if ((cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict') && details.referrer && siteOf(details.referrer) !== siteOf(details.url) && details.responseHeaders) {
       for (const k of Object.keys(details.responseHeaders)) if (k.toLowerCase() === 'set-cookie') delete details.responseHeaders[k];
     }
     cb({ responseHeaders: details.responseHeaders });
@@ -242,6 +300,11 @@ function setupBrowserSession() {
   ses.on('will-download', (_e, item) => {
     const id = ++dlId;
     downloadItems.set(id, item);
+    if (cfg.blockRiskyDownloads !== false && RISKY_EXT.has(path.extname(item.getFilename()).toLowerCase())) {
+      item.cancel();
+      if (win) win.webContents.send('toast', `Blocked a risky download: ${item.getFilename()}`);
+      return;
+    }
     if (!cfg.askDownload) item.setSavePath(uniquePath(app.getPath('downloads'), item.getFilename()));
     const report = (state) => {
       if (!win) return;
@@ -292,6 +355,22 @@ ipcMain.handle('toggle-fullscreen', () => {
   win.setFullScreen(appFullscreen);
 });
 ipcMain.handle('quit', () => app.quit());
+ipcMain.handle('cache-size', () => browserSession().getCacheSize());
+ipcMain.handle('tracker-count', () => trackersBlocked);
+ipcMain.handle('open-certificates', () => {
+  if (process.platform === 'win32') { require('child_process').spawn('cmd.exe', ['/c', 'start', '', 'certmgr.msc'], { detached: true, stdio: 'ignore' }).unref(); return null; }
+  return 'Certificates come from your system here: use your Linux certificate tools';
+});
+
+// Settings > Privacy: delete cookies and site data when closing.
+let exitCleanupDone = false;
+app.on('before-quit', (e) => {
+  if (exitCleanupDone || !cfg.clearCookiesOnExit || !app.isReady()) return;
+  e.preventDefault();
+  exitCleanupDone = true;
+  browserSession().clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] })
+    .catch(() => {}).finally(() => app.quit());
+});
 ipcMain.handle('is-kiosk', () => KIOSK);
 ipcMain.handle('ext-list', () => extStatus);
 ipcMain.handle('ext-reload', () => loadExtensions());

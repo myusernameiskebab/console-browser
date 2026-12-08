@@ -57,8 +57,20 @@ row: press A to switch to the next option.
 
 - Profiles: profile name (shown on the Start page), favorites, history,
   downloads, extensions
-- Privacy, search, and services: search engine, Do Not Track + GPC, clear
-  history on exit, clear history / cookies / cache / everything
+- Privacy and security: tracker blocking (Standard / Strict / Off, built-in
+  list), clear data, cache size, delete cookies on close, history (remember /
+  clear on close / never), GPC + Do Not Track, DNS over HTTPS, HTTPS-Only Mode
+  with exceptions, proxy (system / none / manual), block risky file types,
+  certificates (opens the Windows certificate manager)
+- Search: default engine (incl. Perplexity, Wikipedia), show search terms in
+  the address bar, address bar shortcuts: @google @bing @ddg @perplexity
+  @wikipedia, `*` favorites, `%` open tabs, `^` history, `>` actions
+  (e.g. "> settings"); each can be turned off
+- Tabs and browsing: horizontal or vertical tabs, switch to new tabs, ask
+  before closing multiple tabs, actions menu after selecting text, keyboard
+  shortcuts list, recommended performance settings
+- Shown as "Not available yet": search suggestions, safe browsing, tab and
+  link previews, DRM video (needs Widevine)
 - Appearance: page colour (Blue / Purple / Green / Red / Graphite), tab close
   buttons (all tabs / active tab only), default zoom
 - Start, home, and new tabs: on startup (reopen last tabs / new tab / a
