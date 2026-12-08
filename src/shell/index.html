@@ -103,6 +103,40 @@
       <button id="welcome-go" data-nav data-action="start">Get started</button>
     </section>
 
+    <!-- Settings -->
+    <section class="internal page" id="settings-page" hidden>
+      <div class="page-inner">
+        <h1>Settings</h1>
+        <div id="settings-list"></div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="internal page" id="history-page" hidden>
+      <div class="page-inner">
+        <h1>History</h1>
+        <div class="page-actions">
+          <button data-nav data-action="histsearch" id="history-search">Search history</button>
+          <button data-nav data-action="histclearfilter" id="history-clear-filter" hidden>Show all</button>
+          <button data-nav data-action="histclearall">Clear browsing history</button>
+        </div>
+        <p class="page-hint">A opens a page · X removes it from history</p>
+        <div id="history-list"></div>
+      </div>
+    </section>
+
+    <!-- Downloads -->
+    <section class="internal page" id="downloads-page" hidden>
+      <div class="page-inner">
+        <h1>Downloads</h1>
+        <div class="page-actions">
+          <button data-nav data-action="dlfolder">Open downloads folder</button>
+        </div>
+        <p class="page-hint">A opens a finished file or pauses / resumes a download</p>
+        <div id="downloads-list"></div>
+      </div>
+    </section>
+
     <div id="views"></div>
     <div id="cursor" hidden></div>
   </main>
@@ -116,7 +150,10 @@
       <button data-nav data-action="zoomreset">Reset zoom</button>
       <button data-nav data-action="cursorspeed" id="menu-speed">Cursor speed: Medium</button>
       <button data-nav data-action="fullscreen" id="menu-fullscreen">Full screen on/off</button>
+      <button data-nav data-action="history">History</button>
+      <button data-nav data-action="downloads">Downloads</button>
       <button data-nav data-action="extensions">Extensions</button>
+      <button data-nav data-action="settings">Settings</button>
       <button data-nav data-action="welcome">Controller guide</button>
       <button data-nav data-action="quit">Exit</button>
     </div>
@@ -140,6 +177,18 @@
     </div>
   </div>
 
+  <!-- Site permission prompt -->
+  <div class="overlay" id="perm-overlay" data-layer="perm" hidden>
+    <div class="panel perm">
+      <h3>Permission request</h3>
+      <p id="perm-text"></p>
+      <div class="perm-buttons">
+        <button data-nav data-action="permallow">Allow</button>
+        <button data-nav data-action="permblock">Block</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Right-click menu -->
   <div class="overlay ctx" id="ctx-overlay" data-layer="ctx" hidden>
     <div class="panel" id="ctx-panel"></div>
@@ -159,6 +208,8 @@
 
   <div id="toast" hidden></div>
 
+  <script src="settings.js"></script>
   <script src="app.js"></script>
+  <script src="pages.js"></script>
 </body>
 </html>

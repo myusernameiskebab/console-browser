@@ -5,7 +5,6 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
-const SEARCH_URL = 'https://duckduckgo.com/?q=';   // easy to swap for Bing/Google
 const DEFAULT_FAVORITES = [
   { name: 'YouTube', url: 'https://www.youtube.com/' },
   { name: 'Wikipedia', url: 'https://en.wikipedia.org/' },
@@ -18,7 +17,9 @@ const DEFAULT_FAVORITES = [
 ];
 const TILE_COLORS = ['#c4302b', '#3366cc', '#24292f', '#6441a5', '#ff4500', '#de5833', '#107c10', '#0f9d58', '#8a2be2', '#00838f'];
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const PAGE_TITLES = { start: 'Start', welcome: 'Welcome' };
+const PAGE_TITLES = { start: 'Start', welcome: 'Welcome', settings: 'Settings', history: 'History', downloads: 'Downloads' };
+const PAGE_ICONS = { start: '', welcome: '?', settings: '⚙', history: '↺', downloads: '↓' };
+const isInternal = page => Object.prototype.hasOwnProperty.call(PAGE_TITLES, page);
 // Cursor speed presets: multiplier on the stick response curve.
 const CURSOR_SPEEDS = { slow: 0.35, medium: 0.6, fast: 1 };
 const SPEED_NAMES = { slow: 'Slow', medium: 'Medium', fast: 'Fast' };
@@ -33,16 +34,11 @@ const state = {
   osk: { target: null, text: '', shift: false, masked: false },
   ctx: null,
   favorites: load('favorites', DEFAULT_FAVORITES),
-  cursorSpeed: load('cursorSpeed', 'medium'),
 };
 let nextTabId = 1;
 let focused = null;
 const lastFocusPerLayer = {};
 
-function load(key, fallback) {
-  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
-}
-function save(key, v) { localStorage.setItem(key, JSON.stringify(v)); }
 
 const activeTab = () => state.tabs[state.active];
 const isWeb = (t = activeTab()) => t.page === 'web';
@@ -55,16 +51,16 @@ function toUrl(input) {
   if (/^[a-z]+:\/\//i.test(s) || /^about:/i.test(s)) return s;
   if (/^localhost(:\d+)?(\/|$)/i.test(s)) return 'http://' + s;
   if (!/\s/.test(s) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(s)) return 'https://' + s;
-  return SEARCH_URL + encodeURIComponent(s);
+  return searchUrl(s);
 }
 function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } }
 
 /* ------------------------------------------------------------------ tabs */
 // target: a URL, or 'start' / 'welcome' for the built-in pages.
 function newTab(target = 'start', activate = true) {
-  const tab = { id: nextTabId++, page: 'start', url: '', title: 'Start', view: null, zoom: 1 };
+  const tab = { id: nextTabId++, page: 'start', url: '', title: 'Start', view: null, zoom: settings.zoom };
   state.tabs.push(tab);
-  if (target === 'start' || target === 'welcome') { tab.page = target; tab.title = PAGE_TITLES[target]; }
+  if (isInternal(target)) { tab.page = target; tab.title = PAGE_TITLES[target]; }
   else navigate(tab, target);
   if (activate) switchTab(state.tabs.length - 1);
   persistTabs();
@@ -77,11 +73,13 @@ function ensureView(tab) {
   const v = document.createElement('webview');
   v.setAttribute('partition', 'persist:browser');
   v.setAttribute('allowpopups', '');
+  if (settings.openPdf) v.setAttribute('plugins', '');
   v.classList.add('hidden');
   const update = () => { tab.url = v.getURL(); persistTabs(); render(); };
   v.addEventListener('did-navigate', update);
+  v.addEventListener('did-navigate', () => addHistory(v.getURL(), v.getTitle()));
   v.addEventListener('did-navigate-in-page', update);
-  v.addEventListener('page-title-updated', e => { tab.title = e.title; render(); });
+  v.addEventListener('page-title-updated', e => { tab.title = e.title; updateHistoryTitle(v.getURL(), e.title); render(); });
   v.addEventListener('did-start-loading', () => { tab.loading = true; render(); });
   v.addEventListener('did-stop-loading', () => { tab.loading = false; render(); });
   v.addEventListener('dom-ready', () => { tab.ready = true; tab.wcId = v.getWebContentsId(); v.setZoomFactor(tab.zoom); });
@@ -95,7 +93,7 @@ function navigate(tab, url) {
   tab.page = 'web';
   tab.url = url;
   tab.title = hostOf(url);
-  if (tab.ready) v.loadURL(url); else v.src = url;
+  if (tab.ready) v.loadURL(url).catch(() => {}); else v.src = url;   // downloads abort the navigation: that's fine
   state.barFocus = false;
   render();
 }
@@ -160,19 +158,34 @@ const actions = {
     toast('Added to favorites');
   },
   zoomreset() { closeOverlay(); setZoom(1); },
+  settings() { openInternal('settings'); },
+  history() { openInternal('history'); },
+  downloads() { openInternal('downloads'); },
+  histsearch() { openOsk('history', historyFilter, 'Search history'); },
+  histclearfilter() { historyFilter = ''; renderHistoryPage(); setFocus(null); focusDefault(); },
+  histclearall() { clearHistory(); renderHistoryPage(); setFocus(null); focusDefault(); toast('History cleared'); },
+  dlfolder() { window.host.downloadOpenFolder(); },
+  permallow() { answerPermission(true); },
+  permblock() { answerPermission(false); },
   async extensions() { await renderExtensions(await window.host.extList()); openOverlay('ext'); },
   async extreload() { const list = await window.host.extReload(); await renderExtensions(list); toast(`${list.filter(e => !e.error).length} extension(s) loaded. Reload pages to use them.`); },
   extopen() { closeOverlay(); window.host.extOpenFolder(); toast('Put unpacked extension folders (or .zip files) here, then Reload extensions'); },
   cursorspeed() {
     const order = Object.keys(CURSOR_SPEEDS);
-    state.cursorSpeed = order[(order.indexOf(state.cursorSpeed) + 1) % order.length];
-    save('cursorSpeed', state.cursorSpeed);
+    settings.cursorSpeed = order[(order.indexOf(settings.cursorSpeed) + 1) % order.length];
+    saveSettings();
     renderSpeed();
-    toast(`Cursor speed: ${SPEED_NAMES[state.cursorSpeed]}`);
+    toast(`Cursor speed: ${SPEED_NAMES[settings.cursorSpeed]}`);
   },
   fullscreen() { closeOverlay(); window.host.toggleFullscreen(); },
   quit() { window.host.quit(); },
 };
+
+function openInternal(page) {
+  closeOverlay();
+  const i = state.tabs.findIndex(t => t.page === page);
+  if (i >= 0) { state.shownPage = null; switchTab(i); } else newTab(page);
+}
 
 function setZoom(z) {
   const t = activeTab();
@@ -216,7 +229,7 @@ function openContextMenu(p) {
   }
   if (p.mediaType === 'image' && p.srcURL) items.push(['Open image in new tab', () => newTab(p.srcURL)]);
   if (p.selectionText) items.push(['Copy', () => { window.host.copy(p.selectionText); toast('Copied'); }],
-    ['Search for “' + p.selectionText.slice(0, 24) + '”', () => newTab(SEARCH_URL + encodeURIComponent(p.selectionText))]);
+    ['Search for “' + p.selectionText.slice(0, 24) + '”', () => newTab(searchUrl(p.selectionText))]);
   if (p.isEditable) items.push(['Type here', () => openOskForPage()]);
   items.push(['Back', actions.back], ['Reload', actions.reload], ['Add to favorites', actions.fav]);
 
@@ -246,8 +259,11 @@ function render() {
   addr.classList.toggle('has-url', isWeb(t));
   $('#address-text').textContent = isWeb(t) ? t.url : 'Search or enter web address';
   $('#lock').hidden = !(isWeb(t) && /^https:/.test(t.url));
-  $('#start-page').hidden = t.page !== 'start';
-  $('#welcome-page').hidden = t.page !== 'welcome';
+  for (const page of Object.keys(PAGE_TITLES)) $(`#${page}-page`).hidden = t.page !== page;
+  if (t.page !== state.shownPage || t.id !== state.shownTab) {
+    state.shownPage = t.page; state.shownTab = t.id;
+    if (isInternal(t.page)) { renderInternalPage(t.page); $(`#${t.page}-page`).scrollTop = 0; }
+  }
   state.tabs.forEach(tab => tab.view && tab.view.classList.toggle('hidden', tab !== t || !isWeb(tab)));
   $('#loading').hidden = !(t.loading && isWeb(t));
   $('#cursor').hidden = !inPage();
@@ -273,7 +289,7 @@ function renderStrip() {
     b.innerHTML = '<span class="ico"></span><span class="t"></span>';
     const ico = b.querySelector('.ico');
     if (isWeb(t)) ico.textContent = (hostOf(t.url)[0] || '•').toUpperCase();
-    else { ico.classList.add('internal-ico'); ico.textContent = t.page === 'welcome' ? '?' : ''; }
+    else { ico.classList.add('internal-ico'); ico.textContent = PAGE_ICONS[t.page] || ''; }
     b.querySelector('.t').textContent = label;
     wrap.appendChild(b);
   });
@@ -284,8 +300,8 @@ function renderStrip() {
 }
 
 function renderSpeed() {
-  if (!CURSOR_SPEEDS[state.cursorSpeed]) state.cursorSpeed = 'medium';
-  $('#menu-speed').textContent = `Cursor speed: ${SPEED_NAMES[state.cursorSpeed]}`;
+  if (!CURSOR_SPEEDS[settings.cursorSpeed]) settings.cursorSpeed = 'medium';
+  $('#menu-speed').textContent = `Cursor speed: ${SPEED_NAMES[settings.cursorSpeed]}`;
 }
 
 function renderExtensions(list) {
@@ -354,8 +370,7 @@ function toast(msg) {
 function layerRoots() {
   if (state.overlay) return [$(`[data-layer="${state.overlay}"]`)];
   const t = activeTab();
-  if (t.page === 'start') return [$('#chrome'), $('#start-page')];
-  if (t.page === 'welcome') return [$('#chrome'), $('#welcome-page')];
+  if (isInternal(t.page)) return [$('#chrome'), $(`#${t.page}-page`)];
   return [$('#chrome')];
 }
 function navItems() {
@@ -385,6 +400,7 @@ function focusDefault() {
   else if (state.overlay) pick = items[0];
   else if (t.page === 'start') pick = $('.tile');
   else if (t.page === 'welcome') pick = $('#welcome-go');
+  else if (isInternal(t.page)) pick = $(`#${t.page}-page [data-nav]`);
   else pick = $('#address');
   setFocus(pick && items.includes(pick) ? pick : items[0]);
 }
@@ -417,6 +433,9 @@ function activate(el) {
   if (el.dataset.fav !== undefined) { const f = state.favorites[+el.dataset.fav]; closeOverlay(); return navigate(activeTab(), f.url); }
   if (el.dataset.tab !== undefined) { switchTab(+el.dataset.tab); return; }
   if (el.dataset.k !== undefined) return oskKey(el.dataset.k);
+  if (el.dataset.setting !== undefined) return activateSettingRow(el);
+  if (el.dataset.hist !== undefined) { const h = historyItems[+el.dataset.hist]; return h && navigate(activeTab(), h.url); }
+  if (el.dataset.dl !== undefined) return activateDownload(el);
   const a = el.dataset.action;
   if (a && actions[a]) actions[a]();
 }
@@ -455,7 +474,7 @@ const OSK_LAYERS = {
 // [key, label, width, controller badge, keyboard badge]
 const OSK_FN_ROWS = [
   [['{shift}', '⇧', 1.3, 'LT', 'Shift'], ['{abc}', 'ABC', 1.3], ['{sym}', '@#:', 1.3, 'RT', ''], ['{acc}', 'à', 1.3], ['{space}', '␣', 1.7, 'Y', 'Space'], ['{bksp}', '⌫', 2, 'X', 'Bksp']],
-  [['{left}', '‹', 1.6, 'LB', '←'], ['{right}', '›', 1.6, 'RB', '→'], ['{web}', '•••', 1.6], ['{hints}', '🎮︎', 1.6, 'View', 'Tab'], ['{done}', 'Done', 2.4, '≡', 'Enter']],
+  [['{left}', '‹', 1.6, 'LB', '←'], ['{right}', '›', 1.6, 'RB', '→'], ['{web}', '•••', 1.6], ['{hints}', '🎮︎', 1.6, 'VIEW', 'Tab'], ['{done}', 'Done', 2.4, 'MENU', 'Enter']],
 ];
 
 function buildOsk() {
@@ -504,7 +523,7 @@ function refreshOsk() {
     const k = b.dataset.k;
     b.classList.toggle('on', (k === '{shift}' && o.shift) || (k === '{abc}' && o.layer === 'abc') ||
       (k === '{sym}' && o.layer === 'sym') || (k === '{acc}' && o.layer === 'acc') || (k === '{web}' && o.layer === 'web'));
-    const badge = o.kbHints ? b.dataset.kb : b.dataset.pad;
+    const badge = o.kbHints ? b.dataset.kb : (b.dataset.pad ? glyph(b.dataset.pad) : '');
     const el = b.querySelector('.badge');
     el.textContent = badge;
     el.hidden = !badge;
@@ -563,6 +582,7 @@ function oskKey(k) {
 
 function oskSubmit() {
   const o = state.osk;
+  if (o.target === 'history') { closeOverlay(); historyFilter = o.text.trim(); renderHistoryPage(); setFocus(null); focusDefault(); return; }
   if (o.target === 'address') {
     const url = toUrl(o.text);
     closeOverlay();
@@ -640,6 +660,7 @@ function pageMouseDown() {
   const clickCount = now - lastDown.t < 400 && Math.hypot(x - lastDown.x, y - lastDown.y) < 12 ? 2 : 1;
   lastDown = { t: now, x, y };
   state.mouseHeld = { clickCount };
+  rumble();
   $('#cursor').classList.add('down');
   v.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount });
 }
@@ -676,7 +697,7 @@ function pageScroll(dx, dy) {
   v.sendInputEvent({ type: 'mouseWheel', x: Math.round(state.cursor.x), y: Math.round(state.cursor.y), deltaX: -dx, deltaY: -dy, canScroll: true });
 }
 function internalScroll(dy) {
-  const p = activeTab().page === 'start' ? $('#start-page') : activeTab().page === 'welcome' ? $('#welcome-page') : null;
+  const p = isInternal(activeTab().page) ? $(`#${activeTab().page}-page`) : null;
   if (p) p.scrollBy(0, dy);
 }
 
@@ -698,6 +719,8 @@ function press(btn, repeat = false) {
       if (ov === 'osk') return oskKey('{bksp}');
       if (inPage()) return pageClick('right');
       if (!ov && focused && focused.dataset.tab !== undefined) return closeTab(+focused.dataset.tab);
+      if (!ov && focused && focused.dataset.hist !== undefined) { historyItems.splice(+focused.dataset.hist, 1); saveHistorySoon(); renderHistoryPage(); setFocus(null); return focusDefault(); }
+      if (!ov && focused && focused.dataset.dl !== undefined && focused.dataset.kind === 'main') { const side = focused.nextElementSibling; if (side) activateDownload(side); return; }
       if (!ov && focused && focused.dataset.fav !== undefined && activeTab().page === 'start') {
         state.favorites.splice(+focused.dataset.fav, 1);
         save('favorites', state.favorites);
@@ -715,6 +738,10 @@ function press(btn, repeat = false) {
       if (!ov) stepZoom(-1);
       return;
     case 'RT': if (ov === 'osk') return oskKey('{sym}'); if (!ov) stepZoom(1); return;
+    case 'HOME': if (ov) closeOverlay(); return showPage('start');
+    case 'TOUCH':
+      if (inPage()) return pageClick('right');
+      return ov === 'menu' ? closeOverlay() : openOverlay('menu');
     case 'VIEW': if (ov === 'osk') return oskKey('{hints}'); actions.fullscreen(); return;
     case 'MENU':
       if (ov === 'osk') return oskSubmit();
@@ -739,6 +766,12 @@ const KEYMAP = {
 };
 window.addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); return window.host.toggleFullscreen(); }
+  if (e.ctrlKey && !e.altKey) {
+    const k = e.key.toLowerCase();
+    const map = { h: 'history', j: 'downloads', ',': 'settings', t: 'newtab', w: 'closetab', l: 'address', r: 'reload' };
+    if (map[k]) { e.preventDefault(); return actions[map[k]](); }
+  }
+  if (e.key === 'F5') { e.preventDefault(); return actions.reload(); }
   if (state.overlay === 'osk' && e.key.length === 1 && !e.ctrlKey && !e.altKey) { e.preventDefault(); oskInsert(e.key); refreshOsk(); if (state.osk.target === 'page') pageEdit('set', state.osk.text); return; }
   if (state.overlay === 'osk' && e.key === 'Tab') { e.preventDefault(); return oskKey('{hints}'); }
   if (state.overlay === 'osk' && e.key === 'Backspace') { e.preventDefault(); return oskKey('{bksp}'); }
@@ -758,13 +791,27 @@ document.addEventListener('click', e => {
 
 /* ---- gamepad ---- */
 // Standard mapping: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 D-pad.
-const BTN = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'VIEW', 9: 'MENU', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
-const DEAD = 0.22;
+// 16 = Guide / PS button, 17 = DualSense / DualShock touchpad click.
+const BTN = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'VIEW', 9: 'MENU', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'HOME', 17: 'TOUCH' };
 const prev = {};
 const repeatAt = {};
 let stickDir = null, stickRepeatAt = 0, lastFrame = 0;
 
-const dz = v => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD));
+const dz = v => { const D = settings.deadzone; return Math.abs(v) < D ? 0 : Math.sign(v) * (Math.abs(v) - D) / (1 - D); };
+
+let lastPad = null;
+function rumble() {
+  if (!settings.vibration || lastPad === null) return;
+  const p = navigator.getGamepads()[lastPad];
+  const a = p && p.vibrationActuator;
+  if (a && a.playEffect) a.playEffect('dual-rumble', { duration: 35, strongMagnitude: 0.15, weakMagnitude: 0.45 }).catch(() => {});
+}
+// Show Xbox or PlayStation button names everywhere they appear.
+function applyGlyphs() {
+  $$('#pad .btxt').forEach(t => { t.dataset.btn = t.dataset.btn || t.textContent.trim(); t.textContent = glyph(t.dataset.btn); });
+  $$('#pad .lbl[data-btn]').forEach(t => { t.textContent = t.dataset.label.replace('{}', glyph(t.dataset.btn)); });
+  if (state.overlay === 'osk') refreshOsk();
+}
 
 function pollGamepads(now) {
   // Scale motion by elapsed time so speed is the same on 60 Hz and 144 Hz screens.
@@ -774,6 +821,11 @@ function pollGamepads(now) {
   const pressed = {};
   let lx = 0, ly = 0, rx = 0, ry = 0;
   for (const p of pads) {
+    if (p.buttons.some(b => b.pressed)) {
+      lastPad = p.index;
+      const style = isPlayStationPad(p.id) ? 'ps' : 'xbox';
+      if (style !== detectedPad) { detectedPad = style; applyGlyphs(); }
+    }
     p.buttons.forEach((b, i) => { if (BTN[i] && (b.pressed || b.value > 0.5)) pressed[BTN[i]] = true; });
     lx += dz(p.axes[0] || 0); ly += dz(p.axes[1] || 0);
     rx += dz(p.axes[2] || 0); ry += dz(p.axes[3] || 0);
@@ -791,11 +843,11 @@ function pollGamepads(now) {
     // Left stick: analog cursor with a response curve (fine aim near center, fast at full tilt).
     const mag = Math.hypot(lx, ly);
     if (mag > 0) {
-      const speed = (2 + 24 * mag * mag) * CURSOR_SPEEDS[state.cursorSpeed] * dt;
+      const speed = (2 + 24 * mag * mag) * CURSOR_SPEEDS[settings.cursorSpeed] * dt;
       moveCursor((lx / mag) * speed * Math.min(mag, 1), (ly / mag) * speed * Math.min(mag, 1));
     }
     // Right stick: smooth scroll.
-    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) pageScroll(rx * 34 * dt, ry * 34 * dt);
+    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) pageScroll(rx * 34 * dt, ry * 34 * dt * (settings.invertScroll ? -1 : 1));
   } else {
     // Left stick behaves like the D-pad in menus.
     let dir = null;
@@ -812,11 +864,13 @@ window.addEventListener('gamepadconnected', e => toast(`Controller connected: ${
 window.addEventListener('gamepaddisconnected', () => toast('Controller disconnected'));
 
 /* ------------------------------------------------------------------ boot */
-(async function boot() {
+async function boot() {
   buildOsk();
   renderTiles();
   renderSpeed();
   window.host.onOpenTab(url => newTab(url));
+  window.host.onPopupBlocked(() => toast('Pop-up blocked'));
+  applyGlyphs();
   window.host.onContextMenu(p => {
     const t = activeTab();
     if (t.wcId === p.webContentsId && isWeb(t) && !state.overlay) openContextMenu(p);
@@ -825,7 +879,8 @@ window.addEventListener('gamepaddisconnected', () => toast('Controller disconnec
 
   const session = load('session', null);
   // First run: a Welcome tab (controller guide) plus a Start tab, like a console browser.
-  let targets = (session && session.tabs && session.tabs.length) ? session.tabs.map(t => t || 'start') : ['start'];
+  let targets = (settings.startup === 'restore' && session && session.tabs && session.tabs.length) ? session.tabs.map(t => t || 'start') : ['start'];
+  if (settings.showWelcome) { localStorage.removeItem('welcomeSeen'); setSetting('showWelcome', false); }
   if (!localStorage.getItem('welcomeSeen')) { targets = ['welcome', ...targets.filter(t => t !== 'welcome')]; localStorage.setItem('welcomeSeen', '1'); }
   targets.forEach(u => newTab(u, false));
   switchTab(targets[0] === 'welcome' ? 0 : Math.min(session?.active || 0, state.tabs.length - 1));
@@ -834,4 +889,6 @@ window.addEventListener('gamepaddisconnected', () => toast('Controller disconnec
   focusDefault();
   render();
   requestAnimationFrame(pollGamepads);
-})();
+}
+// Run after settings.js, app.js and pages.js have all loaded.
+window.addEventListener('DOMContentLoaded', boot);

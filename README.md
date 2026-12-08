@@ -37,6 +37,37 @@ Cursor speed (Slow / Medium / Fast, default Medium) is in the ⋯ menu.
 
 Clicking a text field on a web page opens the on-screen keyboard automatically.
 
+## Controllers
+
+Xbox, PlayStation (DualSense, DualShock 4) and other "standard mapping"
+controllers work. Button names on screen switch to ✕ ○ □ △ / L1 R1 L2 R2
+automatically when a PlayStation controller is in use (or pick a style in
+Settings → Controller). On PlayStation controllers the **PS button** opens the
+Start page and a **touchpad click** opens the right-click menu (or the menu
+outside web pages). On Linux, DualSense needs read access to its
+`/dev/hidraw*` device for rumble; buttons work without it.
+
+## Settings, History, Downloads
+
+Open them from the menu (or Ctrl+, / Ctrl+H / Ctrl+J with a keyboard). Every
+setting is a row: press A to switch to the next option.
+
+- General: startup (restore tabs / Start page), search engine, default zoom,
+  pop-ups, controller guide
+- Controller: cursor speed, button labels, stick dead zone, invert scrolling,
+  vibration
+- Privacy and security: Do Not Track + Global Privacy Control, third-party
+  cookies, clear history on exit, clear history / cookies / cache / everything
+- Site permissions: camera and microphone, location, notifications,
+  clipboard, MIDI (Ask / Allow / Block), with a controller-friendly prompt;
+  reset per-site decisions
+- Downloads: ask where to save, open PDFs in the browser, open downloads folder
+- History (search, remove entries with X, clear), Downloads (open, pause,
+  resume, cancel, show in folder), Extensions, About
+
+Other keyboard shortcuts: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address,
+Ctrl+R / F5 reload.
+
 ## Extensions
 
 Menu → **Extensions** → **Open extensions folder**, put an unpacked extension

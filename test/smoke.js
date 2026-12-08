@@ -42,9 +42,26 @@ app.on('browser-window-created', (_e, win) => {
       await js(`state.cursor={x:700,y:300}; placeCursor(); press('X')`); await wait(800);
       report.ctxOverlay = await js(`state.overlay`); await shot('5-ctx');
       await js(`press('B'); press('MENU')`); await wait(300); await shot('6-menu');
-      await js(`press('B'); actions.extensions()`); await wait(400); await shot('8-extensions');
+      // Settings, history, downloads, permissions
+      await js(`press('B'); actions.settings()`); await wait(400); await shot('9-settings');
+      report.settingsRows = await js(`document.querySelectorAll('#settings-list .row').length`);
+      await js(`activateSettingRow(document.querySelector('[data-setting="search"]'))`);
+      report.searchAfterCycle = await js(`settings.search + ' ' + toUrl('hello world')`);
+      await js(`actions.history()`); await wait(300); await shot('10-history');
+      report.historyRows = await js(`document.querySelectorAll('#history-list .row').length`);
+      await js(`switchTab(1)`); await wait(200);
+      await js(`navigate(activeTab(), 'http://localhost:8765/file.bin')`); await wait(2500);
+      await js(`actions.downloads()`); await wait(300); await shot('11-downloads');
+      report.downloads = await js(`downloads.map(d => d.filename + ':' + d.state)`);
+      await js(`switchTab(1)`); await js(`navigate(activeTab(), 'http://localhost:8765/page.html')`); await wait(1500);
+      await js(`activeTab().view.executeJavaScript('navigator.geolocation.getCurrentPosition(()=>{},()=>{}); 1')`); await wait(800);
+      report.permOverlay = await js(`state.overlay + ' ' + document.getElementById('perm-text').textContent`); await shot('12-perm');
+      await js(`actions.permblock()`);
+      report.sitePerms = await js(`JSON.stringify(settings.sitePermissions)`);
+      await js(`detectedPad='ps'; applyGlyphs(); actions.welcome()`); await wait(300); await shot('13-welcome-ps');
+      await js(`actions.extensions()`); await wait(400); await shot('8-extensions');
       report.extList = await js(`window.host.extList()`);
-      await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`state.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
+      await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`settings.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
       await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
       report.barFocused = await js(`focused && focused.id`); await shot('7-bar');
     } catch (e) { report.error = String(e.stack || e); }

@@ -104,7 +104,7 @@ app.on('web-contents-created', (_e, contents) => {
   if (contents.getType() === 'webview') {
     // window.open / target=_blank -> open as a new tab in the shell.
     contents.setWindowOpenHandler(({ url }) => {
-      if (win) win.webContents.send('open-tab', url);
+      if (win) win.webContents.send(cfg.popups === 'block' ? 'popup-blocked' : 'open-tab', url);
       return { action: 'deny' };
     });
     // Right-click (X on the controller) -> the shell draws its own big menu.
@@ -116,6 +116,110 @@ app.on('web-contents-created', (_e, contents) => {
     });
   }
 });
+
+
+/* ---------------------------------------------------------------- browser settings enforced here
+ * The shell owns the settings and sends the relevant part with 'settings-changed'. */
+let cfg = {
+  dnt: true, thirdPartyCookies: 'allow', popups: 'tab', askDownload: false, openPdf: true,
+  perms: { media: 'ask', geolocation: 'ask', notifications: 'block', 'clipboard-read': 'ask', midi: 'block', midiSysex: 'block' },
+  sitePermissions: {},
+};
+ipcMain.handle('settings-changed', (_e, c) => { cfg = Object.assign(cfg, c); });
+
+// Rough "same site" check: compare the last two labels of the host name.
+function siteOf(u) {
+  try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; }
+}
+
+const pendingPermissions = new Map();
+let permId = 0;
+const ALWAYS_OK = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
+
+function setupBrowserSession() {
+  const ses = browserSession();
+
+  // Do Not Track / Global Privacy Control, and optional third-party cookie blocking.
+  ses.webRequest.onBeforeSendHeaders((details, cb) => {
+    const h = details.requestHeaders;
+    if (cfg.dnt) { h['DNT'] = '1'; h['Sec-GPC'] = '1'; }
+    if (cfg.thirdPartyCookies === 'block' && details.referrer && siteOf(details.referrer) !== siteOf(details.url)) delete h['Cookie'];
+    cb({ requestHeaders: h });
+  });
+  ses.webRequest.onHeadersReceived((details, cb) => {
+    if (cfg.thirdPartyCookies === 'block' && details.referrer && siteOf(details.referrer) !== siteOf(details.url) && details.responseHeaders) {
+      for (const k of Object.keys(details.responseHeaders)) if (k.toLowerCase() === 'set-cookie') delete details.responseHeaders[k];
+    }
+    cb({ responseHeaders: details.responseHeaders });
+  });
+
+  // Site permissions: per-site decision, else the default policy, else ask the user in the shell.
+  const decide = (permission, origin) => {
+    if (ALWAYS_OK.has(permission)) return 'allow';
+    if (!(permission in cfg.perms)) return 'allow';
+    const site = (cfg.sitePermissions[origin] || {})[permission];
+    return site || cfg.perms[permission];
+  };
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    let origin = '';
+    try { origin = new URL(details.requestingUrl).origin; } catch {}
+    const d = decide(permission, origin);
+    if (d === 'allow') return callback(true);
+    if (d === 'block' || !win) return callback(false);
+    const id = ++permId;
+    pendingPermissions.set(id, callback);
+    win.webContents.send('permission-request', { id, origin, permission });
+  });
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => decide(permission, requestingOrigin) === 'allow');
+
+  // Downloads: save straight to the Downloads folder (or ask), report progress to the shell.
+  let dlId = 0;
+  ses.on('will-download', (_e, item) => {
+    const id = ++dlId;
+    downloadItems.set(id, item);
+    if (!cfg.askDownload) item.setSavePath(uniquePath(app.getPath('downloads'), item.getFilename()));
+    const report = (state) => {
+      if (!win) return;
+      win.webContents.send('download', {
+        id, state: state || item.getState(), filename: path.basename(item.getSavePath() || item.getFilename()),
+        url: item.getURL(), path: item.getSavePath(), received: item.getReceivedBytes(), total: item.getTotalBytes(),
+        paused: item.isPaused(), t: Date.now(),
+      });
+    };
+    let last = 0;
+    item.on('updated', () => { const now = Date.now(); if (now - last > 300) { last = now; report(); } });
+    item.once('done', (_ev, state) => { report(state); downloadItems.delete(id); });
+    setImmediate(() => report('progressing'));
+  });
+}
+
+const downloadItems = new Map();
+function uniquePath(dir, name) {
+  const ext = path.extname(name), base = path.basename(name, ext);
+  let p = path.join(dir, name);
+  for (let i = 1; fs.existsSync(p); i++) p = path.join(dir, `${base} (${i})${ext}`);
+  return p;
+}
+
+ipcMain.handle('permission-response', (_e, id, allow) => {
+  const cb = pendingPermissions.get(id);
+  pendingPermissions.delete(id);
+  if (cb) cb(!!allow);
+});
+ipcMain.handle('download-cancel', (_e, id) => { const it = downloadItems.get(id); if (it) it.cancel(); });
+ipcMain.handle('download-pause', (_e, id) => { const it = downloadItems.get(id); if (!it) return; it.isPaused() ? it.resume() : it.pause(); });
+ipcMain.handle('download-open', async (_e, p) => (fs.existsSync(p) ? shell.openPath(p) : 'File was moved or deleted'));
+ipcMain.handle('download-show', (_e, p) => shell.showItemInFolder(p));
+ipcMain.handle('download-open-folder', () => shell.openPath(app.getPath('downloads')));
+ipcMain.handle('clear-data', async (_e, what) => {
+  const ses = browserSession();
+  if (what === 'cache' || what === 'all') await ses.clearCache();
+  if (what === 'cookies' || what === 'all') {
+    await ses.clearStorageData();
+    await ses.clearAuthCache();
+  }
+});
+ipcMain.handle('versions', () => ({ app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron }));
 
 ipcMain.handle('toggle-fullscreen', () => {
   if (!win || win.isKiosk()) return;
@@ -129,6 +233,7 @@ ipcMain.handle('ext-open-folder', () => shell.openPath(EXT_DIR));
 ipcMain.handle('copy', (_e, text) => clipboard.writeText(String(text)));
 
 app.whenReady().then(async () => {
+  setupBrowserSession();
   await loadExtensions().catch(e => console.error('extensions:', e));
   createWindow();
 });
