@@ -134,7 +134,8 @@ function renderSettingsPage() {
     b._run = fn;
     wrap.appendChild(b);
   };
-  for (const [sec, key, label] of SETTING_DEFS) {
+  for (const [sec, key, label, , , showIf] of SETTING_DEFS) {
+    if (showIf && !showIf()) continue;
     if (sec !== section) {
       // action rows that belong at the end of the previous section
       if (section === 'Privacy and security') privacyActions(addAction);
@@ -149,6 +150,7 @@ function renderSettingsPage() {
     wrap.appendChild(b);
   }
   addAction('Open downloads folder', '', () => window.host.downloadOpenFolder());
+  addAction('Restart Console Browser', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
   addHeader('Browsing');
   addAction('History', `${historyItems.length} pages`, () => showPage('history'));
   addAction('Downloads', `${downloads.length} files`, () => showPage('downloads'));
@@ -170,7 +172,8 @@ function privacyActions(addAction) {
   });
 }
 let aboutText = '';
-window.host.versions().then(v => { aboutText = `Version ${v.app} · Chromium ${v.chrome} · Electron ${v.electron}`; });
+let restartNeeded = false;
+Promise.all([window.host.versions(), window.host.gpuInfo()]).then(([v, g]) => { aboutText = `Version ${v.app} · Chromium ${v.chrome} · GPU acceleration ${g.enabled ? 'on' : 'off'}`; });
 
 function activateSettingRow(el) {
   const key = el.dataset.setting;
@@ -183,6 +186,7 @@ function activateSettingRow(el) {
 function onSettingChanged(key, value) {
   if (key === 'buttonStyle') applyGlyphs();
   if (key === 'cursorSpeed') { renderSpeed(); }
+  if (key === 'hwAccel') { restartNeeded = true; toast('Restart Console Browser to apply (Settings → System)'); }
 }
 
 /* ================================================================ permission prompt */

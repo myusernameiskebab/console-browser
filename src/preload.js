@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('host', {
   downloadOpenFolder: () => ipcRenderer.invoke('download-open-folder'),
   clearData: (what) => ipcRenderer.invoke('clear-data', what),
   versions: () => ipcRenderer.invoke('versions'),
+  relaunch: () => ipcRenderer.invoke('relaunch'),
+  gpuInfo: () => ipcRenderer.invoke('gpu-info'),
   copy: (text) => ipcRenderer.invoke('copy', text),
   onContextMenu: (cb) => ipcRenderer.on('context-menu', (_e, p) => cb(p)),
   onOpenTab: (cb) => ipcRenderer.on('open-tab', (_e, url) => cb(url)),

@@ -18,7 +18,7 @@ const SEARCH_ENGINES = {
 
 const PERMISSION_OPTIONS = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block']];
 
-// [section, key, label, options [[value, label]], default, description]
+// [section, key, label, options [[value, label]], default, showIf()]
 const SETTING_DEFS = [
   ['General', 'startup', 'On startup', [['restore', 'Continue where you left off'], ['start', 'Open the Start page']], 'restore'],
   ['General', 'search', 'Search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
@@ -26,7 +26,9 @@ const SETTING_DEFS = [
   ['General', 'popups', 'Pop-up windows', [['tab', 'Open as new tabs'], ['block', 'Block']], 'tab'],
   ['General', 'showWelcome', 'Show controller guide on next launch', [[false, 'Off'], [true, 'On']], false],
 
-  ['Controller', 'cursorSpeed', 'Cursor speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']], 'medium'],
+  ['Controller', 'cursorSpeed', 'Cursor speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast'], ['advanced', 'Advanced']], 'medium'],
+  ['Controller', 'cursorSensitivity', 'Cursor sensitivity', [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%'], [2.5, '250%'], [3, '300%']], 1, () => settings.cursorSpeed === 'advanced'],
+  ['Controller', 'cursorCurve', 'Cursor response', [['standard', 'Standard'], ['dynamic', 'Dynamic'], ['linear', 'Linear']], 'standard', () => settings.cursorSpeed === 'advanced'],
   ['Controller', 'buttonStyle', 'Button labels', [['auto', 'Automatic'], ['xbox', 'Xbox (A B X Y)'], ['ps', 'PlayStation (✕ ○ □ △)']], 'auto'],
   ['Controller', 'deadzone', 'Stick dead zone', [[0.12, 'Small'], [0.22, 'Medium'], [0.32, 'Large']], 0.22],
   ['Controller', 'invertScroll', 'Invert right-stick scrolling', [[false, 'Off'], [true, 'On']], false],
@@ -44,6 +46,8 @@ const SETTING_DEFS = [
 
   ['Downloads', 'askDownload', 'Ask where to save each file', [[false, 'Off'], [true, 'On']], false],
   ['Downloads', 'openPdf', 'Open PDFs in the browser', [[true, 'On'], [false, 'Off']], true],
+
+  ['System', 'hwAccel', 'Hardware acceleration', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']], 'auto'],
 ];
 
 const settings = (() => {
@@ -66,7 +70,7 @@ function saveSettings() {
 function mainSettings() {
   return {
     dnt: settings.dnt, thirdPartyCookies: settings.thirdPartyCookies, popups: settings.popups,
-    askDownload: settings.askDownload, openPdf: settings.openPdf,
+    askDownload: settings.askDownload, openPdf: settings.openPdf, hwAccel: settings.hwAccel,
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },
     sitePermissions: settings.sitePermissions,

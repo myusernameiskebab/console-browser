@@ -18,6 +18,23 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let win;
 
+/* ---------------------------------------------------------------- hardware acceleration
+ * Read before 'ready' (it can't change while running). Auto = on, unless the GPU
+ * process crashed in the last session, then off until a launch goes fine. */
+const LAUNCH_PREFS = path.join(app.getPath('userData'), 'launch-prefs.json');
+let launchPrefs = { hwAccel: 'auto', gpuCrashed: false };
+try { launchPrefs = Object.assign(launchPrefs, JSON.parse(fs.readFileSync(LAUNCH_PREFS, 'utf8'))); } catch {}
+function saveLaunchPrefs() { try { fs.mkdirSync(path.dirname(LAUNCH_PREFS), { recursive: true }); fs.writeFileSync(LAUNCH_PREFS, JSON.stringify(launchPrefs)); } catch {} }
+const hwAccelOff = launchPrefs.hwAccel === 'off' || (launchPrefs.hwAccel === 'auto' && launchPrefs.gpuCrashed);
+if (hwAccelOff) app.disableHardwareAcceleration();
+if (launchPrefs.hwAccel === 'auto' && launchPrefs.gpuCrashed) {
+  // Try the GPU again next time if this session runs without it.
+  launchPrefs.gpuCrashed = false; saveLaunchPrefs();
+}
+app.on('child-process-gone', (_e, d) => {
+  if (d.type === 'GPU' && d.reason !== 'clean-exit' && launchPrefs.hwAccel === 'auto') { launchPrefs.gpuCrashed = true; saveLaunchPrefs(); }
+});
+
 /* ---------------------------------------------------------------- extensions
  * Unpacked Chrome-style (WebExtension) extensions from <userData>/extensions.
  * Each sub-folder with a manifest.json is one extension. .zip files dropped
@@ -125,7 +142,12 @@ let cfg = {
   perms: { media: 'ask', geolocation: 'ask', notifications: 'block', 'clipboard-read': 'ask', midi: 'block', midiSysex: 'block' },
   sitePermissions: {},
 };
-ipcMain.handle('settings-changed', (_e, c) => { cfg = Object.assign(cfg, c); });
+ipcMain.handle('settings-changed', (_e, c) => {
+  cfg = Object.assign(cfg, c);
+  if (c.hwAccel && c.hwAccel !== launchPrefs.hwAccel) { launchPrefs.hwAccel = c.hwAccel; saveLaunchPrefs(); }
+});
+ipcMain.handle('relaunch', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle('gpu-info', () => ({ enabled: !hwAccelOff, status: app.getGPUFeatureStatus() }));
 
 // Rough "same site" check: compare the last two labels of the host name.
 function siteOf(u) {

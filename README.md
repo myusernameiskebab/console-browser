@@ -54,14 +54,17 @@ setting is a row: press A to switch to the next option.
 
 - General: startup (restore tabs / Start page), search engine, default zoom,
   pop-ups, controller guide
-- Controller: cursor speed, button labels, stick dead zone, invert scrolling,
-  vibration
+- Controller: cursor speed (Slow / Medium / Fast / Advanced; Advanced adds
+  cursor sensitivity 25–300% and a Standard / Dynamic / Linear response curve),
+  button labels, stick dead zone, invert scrolling, vibration
 - Privacy and security: Do Not Track + Global Privacy Control, third-party
   cookies, clear history on exit, clear history / cookies / cache / everything
 - Site permissions: camera and microphone, location, notifications,
   clipboard, MIDI (Ask / Allow / Block), with a controller-friendly prompt;
   reset per-site decisions
 - Downloads: ask where to save, open PDFs in the browser, open downloads folder
+- System: hardware acceleration (Automatic / On / Off; Automatic turns it off
+  for the next launch if the GPU process crashes), restart button
 - History (search, remove entries with X, clear), Downloads (open, pause,
   resume, cancel, show in folder), Extensions, About
 

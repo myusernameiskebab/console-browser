@@ -21,8 +21,27 @@ const PAGE_TITLES = { start: 'Start', welcome: 'Welcome', settings: 'Settings', 
 const PAGE_ICONS = { start: '', welcome: '?', settings: '⚙', history: '↺', downloads: '↓' };
 const isInternal = page => Object.prototype.hasOwnProperty.call(PAGE_TITLES, page);
 // Cursor speed presets: multiplier on the stick response curve.
-const CURSOR_SPEEDS = { slow: 0.35, medium: 0.6, fast: 1 };
-const SPEED_NAMES = { slow: 'Slow', medium: 'Medium', fast: 'Fast' };
+const CURSOR_SPEEDS = { slow: 0.35, medium: 0.6, fast: 1, advanced: 0.6 };
+const SPEED_NAMES = { slow: 'Slow', medium: 'Medium', fast: 'Fast', advanced: 'Advanced' };
+
+/* Cursor speed in px per 60 Hz frame for a stick tilt m (0..1).
+ *  standard: gentle near the centre, fast at full tilt (quadratic)
+ *  linear:   speed grows evenly with tilt
+ *  dynamic:  precise at small tilts, and speeds up the longer the stick is held far out */
+let stickHeldSince = 0;
+function cursorSpeedFor(m, now) {
+  const advanced = settings.cursorSpeed === 'advanced';
+  const curve = advanced ? settings.cursorCurve : 'standard';
+  const mult = CURSOR_SPEEDS[settings.cursorSpeed] * (advanced ? settings.cursorSensitivity : 1);
+  let v;
+  if (curve === 'linear') v = 1 + 19 * m;
+  else if (curve === 'dynamic') {
+    if (m > 0.75) { if (!stickHeldSince) stickHeldSince = now; } else stickHeldSince = 0;
+    const boost = stickHeldSince ? 1 + Math.min((now - stickHeldSince) / 700, 1) * 1.6 : 1;
+    v = (1.2 + 20 * Math.pow(m, 2.6)) * boost;
+  } else v = 2 + 24 * m * m;
+  return v * mult;
+}
 
 /* ------------------------------------------------------------------ state */
 const state = {
@@ -843,7 +862,7 @@ function pollGamepads(now) {
     // Left stick: analog cursor with a response curve (fine aim near center, fast at full tilt).
     const mag = Math.hypot(lx, ly);
     if (mag > 0) {
-      const speed = (2 + 24 * mag * mag) * CURSOR_SPEEDS[settings.cursorSpeed] * dt;
+      const speed = cursorSpeedFor(Math.min(mag, 1), now) * dt;
       moveCursor((lx / mag) * speed * Math.min(mag, 1), (ly / mag) * speed * Math.min(mag, 1));
     }
     // Right stick: smooth scroll.

@@ -47,6 +47,10 @@ app.on('browser-window-created', (_e, win) => {
       report.settingsRows = await js(`document.querySelectorAll('#settings-list .row').length`);
       await js(`activateSettingRow(document.querySelector('[data-setting="search"]'))`);
       report.searchAfterCycle = await js(`settings.search + ' ' + toUrl('hello world')`);
+      await js(`setSetting('cursorSpeed','advanced'); renderSettingsPage()`); await wait(200);
+      report.advancedRows = await js(`[...document.querySelectorAll('#settings-list .setting .t')].map(e=>e.textContent).filter(t=>/Cursor|Hardware/.test(t))`);
+      report.curves = await js(`['standard','dynamic','linear'].map(c => { settings.cursorCurve=c; stickHeldSince=0; return [0.3,1].map(m=>cursorSpeedFor(m, 1000).toFixed(1)).join('/') })`);
+      await js(`document.querySelector('[data-setting="hwAccel"]').scrollIntoView(); setFocus(document.querySelector('[data-setting="cursorCurve"]'))`); await wait(200); await shot('9b-settings-advanced');
       await js(`actions.history()`); await wait(300); await shot('10-history');
       report.historyRows = await js(`document.querySelectorAll('#history-list .row').length`);
       await js(`switchTab(1)`); await wait(200);
