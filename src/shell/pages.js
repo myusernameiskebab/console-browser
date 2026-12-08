@@ -118,58 +118,116 @@ function activateDownload(el) {
   downloads = downloads.filter(x => x !== d); saveDownloads(); renderDownloadsPage();
 }
 
-/* ================================================================ settings page */
+/* ================================================================ settings page
+ * Edge-style: a sidebar of categories (plus Search settings) and the selected
+ * category's rows on the right. Rows are settings (A cycles / types) or actions. */
+let settingsCat = SETTINGS_CATEGORIES[0][0];
+let settingsQuery = '';
+
+// Every row of a category: { key } for a setting, { label, value, fn } for an action.
+function settingsRows(cat) {
+  const rows = SETTING_DEFS.filter(d => d[0] === cat && (!d[5] || d[5]())).map(d => ({ key: d[1], label: d[2] }));
+  const act = (label, value, fn) => rows.push({ label, value, fn });
+  switch (cat) {
+    case 'Profiles':
+      act('Favorites', `${state.favorites.length} sites`, () => showPage('start'));
+      act('History', `${historyItems.length} pages`, () => showPage('history'));
+      act('Downloads', `${downloads.length} files`, () => showPage('downloads'));
+      act('Extensions', '', () => actions.extensions());
+      break;
+    case 'Privacy, search, and services':
+      act('Clear browsing history', '', () => { clearHistory(); toast('History cleared'); });
+      act('Clear cookies and site data', 'Signs you out of sites', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
+      act('Clear cached images and files', '', () => window.host.clearData('cache').then(() => toast('Cache cleared')));
+      act('Clear everything', 'History, cookies, cache, downloads list', async () => {
+        clearHistory(); downloads = []; saveDownloads();
+        await window.host.clearData('all'); toast('All browsing data cleared');
+      });
+      break;
+    case 'Appearance':
+      act('Favorites on the Start page: reset to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
+      break;
+    case 'Share, copy and paste':
+      act('Copy the address of the current tab', '', () => copyPageAddress());
+      break;
+    case 'Cookies and site permissions':
+      act('Delete all cookies and site data', '', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
+      act('Reset permissions for all sites', `${Object.keys(settings.sitePermissions).length} sites`, () => { settings.sitePermissions = {}; saveSettings(); toast('Site permissions reset'); renderSettingsPage(); });
+      break;
+    case 'Controller':
+      act('Controller guide', '', () => actions.welcome());
+      break;
+    case 'Downloads':
+      act('Open downloads folder', '', () => window.host.downloadOpenFolder());
+      break;
+    case 'System':
+      act('Restart Console Browser', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
+      act('Extensions', '', () => actions.extensions());
+      break;
+    case 'Reset settings':
+      act('Restore settings to their default values', '', () => { localStorage.removeItem('settings'); toast('Settings reset. Restarting…'); setTimeout(() => location.reload(), 800); });
+      act('Reset favorites to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
+      break;
+    case 'About Console Browser':
+      act('Console Browser', aboutText, () => {});
+      act('Controller guide', '', () => actions.welcome());
+      act('Built on Electron and Chromium', 'Open source components', () => {});
+      break;
+  }
+  return rows;
+}
+
 function renderSettingsPage() {
-  const wrap = $('#settings-list');
-  const keep = focused && focused.dataset.setting;
-  wrap.innerHTML = '';
-  let section = '';
-  const addHeader = t => { const h = document.createElement('h3'); h.textContent = t; wrap.appendChild(h); };
-  const addAction = (label, value, fn) => {
+  const nav = $('#settings-cats'), wrap = $('#settings-list');
+  const keep = focused && (focused.dataset.setting || focused.dataset.scat);
+  nav.innerHTML = ''; wrap.innerHTML = '';
+  for (const [cat, icon] of SETTINGS_CATEGORIES) {
     const b = document.createElement('button');
-    b.className = 'row setting'; b.dataset.nav = ''; b.dataset.setting = 'action:' + label;
+    b.className = 'scat' + (cat === settingsCat && !settingsQuery ? ' selected' : '');
+    b.dataset.nav = ''; b.dataset.scat = cat;
+    b.innerHTML = '<span class="i"></span><span class="t"></span>';
+    b.querySelector('.i').textContent = icon;
+    b.querySelector('.t').textContent = cat;
+    nav.appendChild(b);
+  }
+  $('#settings-search-text').textContent = settingsQuery || 'Search settings';
+  $('#settings-search').classList.toggle('has-query', !!settingsQuery);
+
+  const addRow = (r, cat) => {
+    const b = document.createElement('button');
+    b.className = 'row setting'; b.dataset.nav = '';
+    b.dataset.setting = r.key || `action:${cat}:${r.label}`;
     b.innerHTML = '<span class="t"></span><span class="v"></span>';
-    b.querySelector('.t').textContent = label;
-    b.querySelector('.v').textContent = value || '›';
-    b._run = fn;
+    b.querySelector('.t').textContent = r.label;
+    b.querySelector('.v').textContent = r.key ? settingLabel(r.key) : (r.value || '›');
+    if (r.fn) b._run = r.fn;
     wrap.appendChild(b);
   };
-  for (const [sec, key, label, , , showIf] of SETTING_DEFS) {
-    if (showIf && !showIf()) continue;
-    if (sec !== section) {
-      // action rows that belong at the end of the previous section
-      if (section === 'Privacy and security') privacyActions(addAction);
-      if (section === 'Site permissions') addAction('Reset permissions for all sites', `${Object.keys(settings.sitePermissions).length} sites`, () => { settings.sitePermissions = {}; saveSettings(); toast('Site permissions reset'); renderSettingsPage(); });
-      section = sec; addHeader(sec);
+  if (settingsQuery) {
+    const q = settingsQuery.toLowerCase();
+    $('#settings-title').textContent = `Results for “${settingsQuery}”`;
+    let n = 0;
+    for (const [cat] of SETTINGS_CATEGORIES) {
+      const hits = settingsRows(cat).filter(r => (r.label + ' ' + cat + ' ' + (r.key ? settingLabel(r.key) : '')).toLowerCase().includes(q));
+      if (!hits.length) continue;
+      const h = document.createElement('h3'); h.textContent = cat; wrap.appendChild(h);
+      hits.forEach(r => addRow(r, cat)); n += hits.length;
     }
-    const b = document.createElement('button');
-    b.className = 'row setting'; b.dataset.nav = ''; b.dataset.setting = key;
-    b.innerHTML = '<span class="t"></span><span class="v"></span>';
-    b.querySelector('.t').textContent = label;
-    b.querySelector('.v').textContent = settingLabel(key);
-    wrap.appendChild(b);
+    if (!n) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No settings match that search.'; wrap.appendChild(p); }
+    addRow({ label: 'Clear search', value: '', fn: () => { settingsQuery = ''; renderSettingsPage(); setFocus($('#settings-search')); } }, 'search');
+  } else {
+    $('#settings-title').textContent = settingsCat;
+    settingsRows(settingsCat).forEach(r => addRow(r, settingsCat));
   }
-  addAction('Open downloads folder', '', () => window.host.downloadOpenFolder());
-  addAction('Restart Console Browser', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
-  addHeader('Browsing');
-  addAction('History', `${historyItems.length} pages`, () => showPage('history'));
-  addAction('Downloads', `${downloads.length} files`, () => showPage('downloads'));
-  addAction('Extensions', '', () => actions.extensions());
-  addAction('Favorites: reset to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
-  addHeader('About');
-  addAction('Console Browser', aboutText, () => {});
-  addAction('Controller guide', '', () => actions.welcome());
-  addAction('Reset all settings', '', () => { localStorage.removeItem('settings'); toast('Settings reset. Restarting…'); setTimeout(() => location.reload(), 800); });
-  if (keep) { const el = wrap.querySelector(`[data-setting="${CSS.escape(keep)}"]`); if (el) { focused = el; el.classList.add('focused'); } }
+  if (keep) {
+    const el = $('#settings-page').querySelector(`[data-setting="${CSS.escape(keep)}"], [data-scat="${CSS.escape(keep)}"]`);
+    if (el) { focused = el; el.classList.add('focused'); }
+  }
 }
-function privacyActions(addAction) {
-  addAction('Clear browsing history', '', () => { clearHistory(); toast('History cleared'); });
-  addAction('Clear cookies and site data', 'Signs you out of sites', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
-  addAction('Clear cached images and files', '', () => window.host.clearData('cache').then(() => toast('Cache cleared')));
-  addAction('Clear everything', 'History, cookies, cache, downloads list', async () => {
-    clearHistory(); downloads = []; saveDownloads();
-    await window.host.clearData('all'); toast('All browsing data cleared');
-  });
+function selectSettingsCat(cat) {
+  settingsCat = cat; settingsQuery = '';
+  renderSettingsPage();
+  $('#settings-content').scrollTop = 0;
 }
 let aboutText = '';
 let restartNeeded = false;
@@ -179,7 +237,7 @@ function activateSettingRow(el) {
   const key = el.dataset.setting;
   if (key.startsWith('action:')) return el._run && el._run();
   const def = SETTING_DEFS.find(d => d[1] === key);
-  if (def[3] === 'text') return openOsk('setting:' + key, settings[key], def[2]);
+  if (def[3] === 'text' || def[3] === 'name') return openOsk('setting:' + key, settings[key], def[2]);
   cycleSetting(key);
   renderSettingsPage();
 }
@@ -187,6 +245,7 @@ function activateSettingRow(el) {
 // Side effects of settings that the shell handles itself.
 function onSettingChanged(key, value) {
   if (key === 'buttonStyle') applyGlyphs();
+  if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
   if (key === 'hwAccel') { restartNeeded = true; toast('Restart Console Browser to apply (Settings → System)'); }
 }
@@ -215,6 +274,29 @@ function answerPermission(allow) {
   if (permQueue.length) setTimeout(showPermission, 200);
 }
 
+/* ================================================================ appearance */
+const THEMES = { blue: ['#0b4c8f', '#1063b5'], purple: ['#4b2477', '#6b3aa8'], green: ['#1d5e37', '#2a8050'], red: ['#7d1d2a', '#a52a3c'], graphite: ['#2a2e35', '#3d434c'] };
+function applyAppearance() {
+  const [c1, c2] = THEMES[settings.theme] || THEMES.blue;
+  const root = document.documentElement.style;
+  root.setProperty('--blue', c1); root.setProperty('--blue-2', c2);
+  root.setProperty('--cursor-scale', settings.cursorSize || 1);
+  document.body.classList.toggle('close-active-only', settings.tabClose === 'active');
+  const cur = $('#cursor');
+  cur.classList.toggle('pointer', settings.cursorStyle !== 'circle');
+  cur.classList.toggle('circle', settings.cursorStyle === 'circle');
+  const h = $('#start-page h1');
+  if (h) h.textContent = settings.profileName ? `Where to next, ${settings.profileName}?` : 'Where to next?';
+}
+
+// Copy the current tab's address, in the format chosen in Settings > Share, copy and paste.
+function copyPageAddress() {
+  const t = activeTab();
+  if (!isWeb(t) || !t.url) return toast('Nothing to copy on this page');
+  const text = settings.copyFormat === 'titled' && t.title ? `${t.title}\n${t.url}` : t.url;
+  window.host.copy(text); toast('Address copied');
+}
+
 /* ================================================================ wiring */
 function renderInternalPage(page) {
   if (page === 'settings') renderSettingsPage();
@@ -222,6 +304,7 @@ function renderInternalPage(page) {
   if (page === 'downloads') renderDownloadsPage();
 }
 
+window.addEventListener('DOMContentLoaded', applyAppearance);
 window.host.onDownload(onDownloadUpdate);
 window.host.onPermissionRequest(onPermissionRequest);
 window.host.settingsChanged(mainSettings());

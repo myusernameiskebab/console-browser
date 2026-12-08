@@ -18,37 +18,68 @@ const SEARCH_ENGINES = {
 
 const PERMISSION_OPTIONS = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block']];
 
-// [section, key, label, options [[value, label]], default, showIf()]
-const SETTING_DEFS = [
-  ['General', 'startup', 'On startup', [['restore', 'Reopen the tabs from last time'], ['start', 'Open a new tab'], ['page', 'Open a specific website']], 'restore'],
-  ['General', 'startupUrl', 'Startup website', 'text', '', () => settings.startup === 'page'],
-  ['General', 'newTabPage', 'New tabs open', [['start', 'Start page'], ['url', 'A specific website'], ['blank', 'Blank page']], 'start'],
-  ['General', 'newTabUrl', 'New tab website', 'text', '', () => settings.newTabPage === 'url'],
-  ['General', 'search', 'Search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
-  ['General', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
-  ['General', 'popups', 'Pop-up windows', [['tab', 'Open as new tabs'], ['block', 'Block']], 'tab'],
-  ['General', 'showWelcome', 'Show controller guide on next launch', [[false, 'Off'], [true, 'On']], false],
+// Settings categories, in sidebar order (laid out like Edge's settings).
+const SETTINGS_CATEGORIES = [
+  ['Profiles', '👤'],
+  ['Privacy, search, and services', '🔒'],
+  ['Appearance', '🎨'],
+  ['Start, home, and new tabs', '🏠'],
+  ['Share, copy and paste', '📋'],
+  ['Cookies and site permissions', '🛡'],
+  ['Controller', '🎮'],
+  ['Languages', '🌐'],
+  ['Downloads', '⬇'],
+  ['System', '💻'],
+  ['Reset settings', '↺'],
+  ['About Console Browser', 'ⓘ'],
+];
 
+const ON_OFF = [[true, 'On'], [false, 'Off']];
+const OFF_ON = [[false, 'Off'], [true, 'On']];
+
+// [category, key, label, options [[value, label]] | 'text' (web address) | 'name' (plain text), default, showIf()]
+const SETTING_DEFS = [
+  ['Profiles', 'profileName', 'Profile name', 'name', ''],
+
+  ['Privacy, search, and services', 'search', 'Search engine used in the address bar', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
+  ['Privacy, search, and services', 'dnt', 'Ask sites not to track me (Do Not Track + GPC)', ON_OFF, true],
+  ['Privacy, search, and services', 'clearOnExit', 'Clear history when closing', OFF_ON, false],
+
+  ['Appearance', 'theme', 'Page colour', [['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'blue'],
+  ['Appearance', 'tabClose', 'Show close button on tabs', [['all', 'All tabs'], ['active', 'Active tab only']], 'all'],
+  ['Appearance', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
+
+  ['Start, home, and new tabs', 'startup', 'When Console Browser starts', [['restore', 'Reopen the tabs from last time'], ['start', 'Open a new tab'], ['page', 'Open a specific website']], 'restore'],
+  ['Start, home, and new tabs', 'startupUrl', 'Startup website', 'text', '', () => settings.startup === 'page'],
+  ['Start, home, and new tabs', 'newTabPage', 'New tabs open', [['start', 'Start page'], ['url', 'A specific website'], ['blank', 'Blank page']], 'start'],
+  ['Start, home, and new tabs', 'newTabUrl', 'New tab website', 'text', '', () => settings.newTabPage === 'url'],
+  ['Start, home, and new tabs', 'showWelcome', 'Show controller guide on next launch', OFF_ON, false],
+
+  ['Share, copy and paste', 'copyFormat', 'When copying a page address, copy', [['url', 'Plain address'], ['titled', 'Title and address']], 'url'],
+
+  ['Cookies and site permissions', 'thirdPartyCookies', 'Third-party cookies', [['allow', 'Allow'], ['block', 'Block']], 'allow'],
+  ['Cookies and site permissions', 'popups', 'Pop-up windows', [['tab', 'Open as new tabs'], ['block', 'Block']], 'tab'],
+  ['Cookies and site permissions', 'perm_media', 'Camera and microphone', PERMISSION_OPTIONS, 'ask'],
+  ['Cookies and site permissions', 'perm_geolocation', 'Location', PERMISSION_OPTIONS, 'ask'],
+  ['Cookies and site permissions', 'perm_notifications', 'Notifications', PERMISSION_OPTIONS, 'block'],
+  ['Cookies and site permissions', 'perm_clipboard', 'Clipboard read', PERMISSION_OPTIONS, 'ask'],
+  ['Cookies and site permissions', 'perm_midi', 'MIDI devices', PERMISSION_OPTIONS, 'block'],
+
+  ['Controller', 'cursorStyle', 'Cursor style', [['pointer', 'Pointer'], ['circle', 'Circle']], 'pointer'],
+  ['Controller', 'cursorSize', 'Cursor size', [[0.8, 'Small'], [1, 'Medium'], [1.3, 'Large']], 1],
   ['Controller', 'cursorSpeed', 'Cursor speed', [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast'], ['advanced', 'Advanced']], 'medium'],
   ['Controller', 'cursorSensitivity', 'Cursor sensitivity', [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%'], [2.5, '250%'], [3, '300%']], 1, () => settings.cursorSpeed === 'advanced'],
   ['Controller', 'cursorCurve', 'Cursor response', [['standard', 'Standard'], ['dynamic', 'Dynamic'], ['linear', 'Linear']], 'standard', () => settings.cursorSpeed === 'advanced'],
   ['Controller', 'buttonStyle', 'Button labels', [['auto', 'Automatic'], ['xbox', 'Xbox (A B X Y)'], ['ps', 'PlayStation (✕ ○ □ △)']], 'auto'],
   ['Controller', 'deadzone', 'Stick dead zone', [[0.12, 'Small'], [0.22, 'Medium'], [0.32, 'Large']], 0.22],
-  ['Controller', 'invertScroll', 'Invert right-stick scrolling', [[false, 'Off'], [true, 'On']], false],
-  ['Controller', 'vibration', 'Vibrate on click', [[true, 'On'], [false, 'Off']], true],
+  ['Controller', 'invertScroll', 'Invert right-stick scrolling', OFF_ON, false],
+  ['Controller', 'vibration', 'Vibrate on click', ON_OFF, true],
 
-  ['Privacy and security', 'dnt', 'Ask sites not to track me (Do Not Track + GPC)', [[true, 'On'], [false, 'Off']], true],
-  ['Privacy and security', 'thirdPartyCookies', 'Third-party cookies', [['allow', 'Allow'], ['block', 'Block']], 'allow'],
-  ['Privacy and security', 'clearOnExit', 'Clear history when closing', [[false, 'Off'], [true, 'On']], false],
+  ['Languages', 'language', 'Preferred language for websites', [['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['pt-PT', 'Português (Portugal)'], ['pt-BR', 'Português (Brasil)'], ['es-ES', 'Español'], ['fr-FR', 'Français'], ['de-DE', 'Deutsch'], ['it-IT', 'Italiano'], ['nl-NL', 'Nederlands'], ['pl-PL', 'Polski'], ['ja-JP', '日本語']], 'en-US'],
+  ['Languages', 'spellcheck', 'Check spelling while typing', ON_OFF, true],
 
-  ['Site permissions', 'perm_media', 'Camera and microphone', PERMISSION_OPTIONS, 'ask'],
-  ['Site permissions', 'perm_geolocation', 'Location', PERMISSION_OPTIONS, 'ask'],
-  ['Site permissions', 'perm_notifications', 'Notifications', PERMISSION_OPTIONS, 'block'],
-  ['Site permissions', 'perm_clipboard', 'Clipboard read', PERMISSION_OPTIONS, 'ask'],
-  ['Site permissions', 'perm_midi', 'MIDI devices', PERMISSION_OPTIONS, 'block'],
-
-  ['Downloads', 'askDownload', 'Ask where to save each file', [[false, 'Off'], [true, 'On']], false],
-  ['Downloads', 'openPdf', 'Open PDFs in the browser', [[true, 'On'], [false, 'Off']], true],
+  ['Downloads', 'askDownload', 'Ask where to save each file', OFF_ON, false],
+  ['Downloads', 'openPdf', 'Open PDFs in the browser', ON_OFF, true],
 
   ['System', 'hwAccel', 'Hardware acceleration', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']], 'auto'],
 ];
@@ -74,6 +105,7 @@ function mainSettings() {
   return {
     dnt: settings.dnt, thirdPartyCookies: settings.thirdPartyCookies, popups: settings.popups,
     askDownload: settings.askDownload, openPdf: settings.openPdf, hwAccel: settings.hwAccel,
+    language: settings.language, spellcheck: settings.spellcheck,
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },
     sitePermissions: settings.sitePermissions,
@@ -95,7 +127,7 @@ function cycleSetting(key) {
 
 function settingLabel(key) {
   const def = SETTING_DEFS.find(d => d[1] === key);
-  if (def && def[3] === 'text') return settings[key] || 'Not set · press A to type it';
+  if (def && (def[3] === 'text' || def[3] === 'name')) return settings[key] || 'Not set · press A to type it';
   const o = def && def[3].find(o => o[0] === settings[key]);
   return o ? o[1] : String(settings[key]);
 }

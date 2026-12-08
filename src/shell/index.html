@@ -105,9 +105,16 @@
 
     <!-- Settings -->
     <section class="internal page" id="settings-page" hidden>
-      <div class="page-inner">
-        <h1>Settings</h1>
-        <div id="settings-list"></div>
+      <div class="settings-layout">
+        <nav id="settings-nav">
+          <h1>Settings</h1>
+          <button id="settings-search" data-nav data-action="settingssearch"><span class="i">⌕</span><span id="settings-search-text">Search settings</span></button>
+          <div id="settings-cats"></div>
+        </nav>
+        <div id="settings-content">
+          <h2 id="settings-title"></h2>
+          <div id="settings-list"></div>
+        </div>
       </div>
     </section>
 
@@ -138,7 +145,13 @@
     </section>
 
     <div id="views"></div>
-    <div id="cursor" hidden></div>
+    <div id="cursor" class="pointer" hidden>
+      <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+        <path class="body" d="M4 4 H23 A19 19 0 0 1 42 23 A19 19 0 0 1 23 42 A19 19 0 0 1 4 23 Z"/>
+        <polygon class="tip" points="8.5,8.5 17.5,10 10,17.5"/>
+        <circle class="ring" cx="23" cy="23" r="7.5"/>
+      </svg>
+    </div>
   </main>
 
   <!-- Menu ("...") -->

@@ -49,25 +49,35 @@ outside web pages). On Linux, DualSense needs read access to its
 
 ## Settings, History, Downloads
 
-Open them from the menu (or Ctrl+, / Ctrl+H / Ctrl+J with a keyboard). Every
-setting is a row: press A to switch to the next option.
+Open them from the menu (or Ctrl+, / Ctrl+H / Ctrl+J with a keyboard). Settings
+is laid out like Edge's: a sidebar with **Search settings** (opens the
+on-screen keyboard and searches every category) and the categories below.
+Press A on a category to show it; move right to its rows. Every setting is a
+row: press A to switch to the next option.
 
-- General: on startup (reopen last tabs / open a new tab / open a specific
-  website), what new tabs open (Start page / a website you type / blank),
-  search engine, default zoom, pop-ups, controller guide
-- Controller: cursor speed (Slow / Medium / Fast / Advanced; Advanced adds
-  cursor sensitivity 25–300% and a Standard / Dynamic / Linear response curve),
-  button labels, stick dead zone, invert scrolling, vibration
-- Privacy and security: Do Not Track + Global Privacy Control, third-party
-  cookies, clear history on exit, clear history / cookies / cache / everything
-- Site permissions: camera and microphone, location, notifications,
-  clipboard, MIDI (Ask / Allow / Block), with a controller-friendly prompt;
+- Profiles: profile name (shown on the Start page), favorites, history,
+  downloads, extensions
+- Privacy, search, and services: search engine, Do Not Track + GPC, clear
+  history on exit, clear history / cookies / cache / everything
+- Appearance: page colour (Blue / Purple / Green / Red / Graphite), tab close
+  buttons (all tabs / active tab only), default zoom
+- Start, home, and new tabs: on startup (reopen last tabs / new tab / a
+  website), what new tabs open (Start page / a website / blank), controller guide
+- Share, copy and paste: copy the page address as plain address or title +
+  address (also in the right-click menu as "Copy page address")
+- Cookies and site permissions: third-party cookies, pop-ups, camera and
+  microphone, location, notifications, clipboard, MIDI (Ask / Allow / Block);
   reset per-site decisions
-- Downloads: ask where to save, open PDFs in the browser, open downloads folder
-- System: hardware acceleration (Automatic / On / Off; Automatic turns it off
-  for the next launch if the GPU process crashes), restart button
-- History (search, remove entries with X, clear), Downloads (open, pause,
-  resume, cancel, show in folder), Extensions, About
+- Controller: cursor style (Pointer / Circle) and size, cursor speed (Slow /
+  Medium / Fast / Advanced, with sensitivity and response curve), button
+  labels, dead zone, invert scrolling, vibration
+- Languages: preferred language sent to websites, spell check
+- Downloads: ask where to save, open PDFs in the browser, open folder
+- System: hardware acceleration (Automatic / On / Off), restart
+- Reset settings, About Console Browser
+
+Tabs have an X close button (middle click also closes a tab; with a
+controller, focus a tab and press X).
 
 Other keyboard shortcuts: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address,
 Ctrl+R / F5 reload.

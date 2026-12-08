@@ -180,6 +180,8 @@ const actions = {
   settings() { openInternal('settings'); },
   history() { openInternal('history'); },
   downloads() { openInternal('downloads'); },
+  settingssearch() { openOsk('settingssearch', settingsQuery, 'Search settings'); },
+  copyurl() { closeOverlay(); copyPageAddress(); },
   histsearch() { openOsk('history', historyFilter, 'Search history'); },
   histclearfilter() { historyFilter = ''; renderHistoryPage(); setFocus(null); focusDefault(); },
   histclearall() { clearHistory(); renderHistoryPage(); setFocus(null); focusDefault(); toast('History cleared'); },
@@ -250,6 +252,7 @@ function openContextMenu(p) {
   if (p.selectionText) items.push(['Copy', () => { window.host.copy(p.selectionText); toast('Copied'); }],
     ['Search for “' + p.selectionText.slice(0, 24) + '”', () => newTab(searchUrl(p.selectionText))]);
   if (p.isEditable) items.push(['Type here', () => openOskForPage()]);
+  items.push(['Copy page address', copyPageAddress]);
   items.push(['Back', actions.back], ['Reload', actions.reload], ['Add to favorites', actions.fav]);
 
   const panel = $('#ctx-panel');
@@ -305,7 +308,7 @@ function renderStrip() {
     b.dataset.nav = '';
     b.dataset.tab = i;
     const label = isWeb(t) ? (t.title || hostOf(t.url)) : PAGE_TITLES[t.page];
-    b.innerHTML = '<span class="ico"></span><span class="t"></span>';
+    b.innerHTML = '<span class="ico"></span><span class="t"></span><span class="x" data-close title="Close tab">✕</span>';
     const ico = b.querySelector('.ico');
     if (isWeb(t)) ico.textContent = (hostOf(t.url)[0] || '•').toUpperCase();
     else { ico.classList.add('internal-ico'); ico.textContent = PAGE_ICONS[t.page] || ''; }
@@ -419,6 +422,7 @@ function focusDefault() {
   else if (state.overlay) pick = items[0];
   else if (t.page === 'start') pick = $('.tile');
   else if (t.page === 'welcome') pick = $('#welcome-go');
+  else if (t.page === 'settings') pick = $('.scat.selected') || $('#settings-search');
   else if (isInternal(t.page)) pick = $(`#${t.page}-page [data-nav]`);
   else pick = $('#address');
   setFocus(pick && items.includes(pick) ? pick : items[0]);
@@ -451,6 +455,7 @@ function activate(el) {
   if (el.dataset.ctx !== undefined) { const fn = state.ctx[+el.dataset.ctx]; closeOverlay(); return fn(); }
   if (el.dataset.fav !== undefined) { const f = state.favorites[+el.dataset.fav]; closeOverlay(); return navigate(activeTab(), f.url); }
   if (el.dataset.tab !== undefined) { switchTab(+el.dataset.tab); return; }
+  if (el.dataset.scat !== undefined) return selectSettingsCat(el.dataset.scat);
   if (el.dataset.k !== undefined) return oskKey(el.dataset.k);
   if (el.dataset.setting !== undefined) return activateSettingRow(el);
   if (el.dataset.hist !== undefined) { const h = historyItems[+el.dataset.hist]; return h && navigate(activeTab(), h.url); }
@@ -604,6 +609,7 @@ function oskSubmit() {
   if (o.target.startsWith('setting:')) {
     closeOverlay();
     const key = o.target.slice(8), text = o.text.trim();
+    if (SETTING_DEFS.find(d => d[1] === key)[3] === 'name') { setSetting(key, text); renderSettingsPage(); return toast(text ? `Saved: ${text}` : 'Cleared'); }
     // Typed text must be a web address here, not a search.
     const typed = text && toUrl(text);
     const url = !text ? '' : typed && typed !== searchUrl(text) ? typed : 'https://' + text.replace(/^\/+/, '');
@@ -611,6 +617,7 @@ function oskSubmit() {
     renderSettingsPage();
     return toast(url ? `Saved: ${url}` : 'Cleared');
   }
+  if (o.target === 'settingssearch') { closeOverlay(); settingsQuery = o.text.trim(); renderSettingsPage(); setFocus(null); setFocus($('#settings-list [data-nav]') || $('#settings-search')); return; }
   if (o.target === 'history') { closeOverlay(); historyFilter = o.text.trim(); renderHistoryPage(); setFocus(null); focusDefault(); return; }
   if (o.target === 'address') {
     const url = toUrl(o.text);
@@ -812,10 +819,18 @@ window.addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) release(
 
 /* ---- mouse still works ---- */
 document.addEventListener('click', e => {
+  const x = e.target.closest('[data-close]');
+  if (x) { e.stopPropagation(); return closeTab(+x.closest('.tab').dataset.tab); }
   const el = e.target.closest('[data-nav]');
   if (!el) { if (state.overlay && e.target.classList.contains('overlay')) closeOverlay(); return; }
   setFocus(el);
   activate(el);
+});
+
+// Middle click on a tab closes it, like other browsers.
+document.addEventListener('auxclick', e => {
+  const t = e.button === 1 && e.target.closest('.tab');
+  if (t) { e.preventDefault(); closeTab(+t.dataset.tab); }
 });
 
 /* ---- gamepad ---- */

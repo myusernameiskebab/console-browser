@@ -144,10 +144,29 @@ let cfg = {
 };
 ipcMain.handle('settings-changed', (_e, c) => {
   cfg = Object.assign(cfg, c);
+  applyLanguage();
   if (c.hwAccel && c.hwAccel !== launchPrefs.hwAccel) { launchPrefs.hwAccel = c.hwAccel; saveLaunchPrefs(); }
 });
 ipcMain.handle('relaunch', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('gpu-info', () => ({ enabled: !hwAccelOff, status: app.getGPUFeatureStatus() }));
+
+// Languages: Accept-Language header for sites, plus the spell checker.
+function acceptLanguage() {
+  const l = cfg.language || 'en-US', base = l.split('-')[0];
+  return base === 'en' ? `${l},en;q=0.9` : `${l},${base};q=0.9,en;q=0.8`;
+}
+function applyLanguage() {
+  if (!app.isReady()) return;
+  const ses = browserSession();
+  try {
+    ses.setSpellCheckerEnabled(cfg.spellcheck !== false);
+    if (cfg.language && process.platform !== 'darwin') {
+      const avail = ses.availableSpellCheckerLanguages || [];
+      const pick = [cfg.language, cfg.language.split('-')[0]].find(x => !avail.length || avail.includes(x));
+      if (pick) ses.setSpellCheckerLanguages([pick]);
+    }
+  } catch (e) { console.warn('spellcheck:', e.message); }
+}
 
 // Rough "same site" check: compare the last two labels of the host name.
 function siteOf(u) {
@@ -165,6 +184,7 @@ function setupBrowserSession() {
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
     if (cfg.dnt) { h['DNT'] = '1'; h['Sec-GPC'] = '1'; }
+    if (cfg.language) h['Accept-Language'] = acceptLanguage();
     if (cfg.thirdPartyCookies === 'block' && details.referrer && siteOf(details.referrer) !== siteOf(details.url)) delete h['Cookie'];
     cb({ requestHeaders: h });
   });

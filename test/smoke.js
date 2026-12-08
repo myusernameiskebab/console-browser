@@ -45,13 +45,19 @@ app.on('browser-window-created', (_e, win) => {
       // Settings, history, downloads, permissions
       await js(`press('B'); actions.settings()`); await wait(400); await shot('9-settings');
       report.settingsRows = await js(`document.querySelectorAll('#settings-list .row').length`);
+      report.settingsCats = await js(`[...document.querySelectorAll('.scat')].map(e=>e.dataset.scat)`);
+      await js(`selectSettingsCat('Privacy, search, and services')`); await wait(200); await shot('9a-settings-privacy');
       await js(`activateSettingRow(document.querySelector('[data-setting="search"]'))`);
       report.searchAfterCycle = await js(`settings.search + ' ' + toUrl('hello world')`);
-      await js(`setSetting('cursorSpeed','advanced'); renderSettingsPage()`); await wait(200);
-      report.advancedRows = await js(`[...document.querySelectorAll('#settings-list .setting .t')].map(e=>e.textContent).filter(t=>/Cursor|Hardware/.test(t))`);
+      await js(`selectSettingsCat('Controller'); setSetting('cursorSpeed','advanced'); renderSettingsPage()`); await wait(200);
+      report.advancedRows = await js(`[...document.querySelectorAll('#settings-list .setting .t')].map(e=>e.textContent).filter(t=>/Cursor/.test(t))`);
       report.curves = await js(`['standard','dynamic','linear'].map(c => { settings.cursorCurve=c; stickHeldSince=0; return [0.3,1].map(m=>cursorSpeedFor(m, 1000).toFixed(1)).join('/') })`);
-      await js(`document.querySelector('[data-setting="hwAccel"]').scrollIntoView(); setFocus(document.querySelector('[data-setting="cursorCurve"]'))`); await wait(200); await shot('9b-settings-advanced');
-      await js(`setSetting('newTabPage','url'); renderSettingsPage(); activateSettingRow(document.querySelector('[data-setting="newTabUrl"]'))`); await wait(200);
+      await js(`setFocus(document.querySelector('[data-setting="cursorCurve"]'))`); await wait(200); await shot('9b-settings-advanced');
+      await js(`settingsQuery='cursor'; renderSettingsPage()`); await wait(200); await shot('9c-settings-search');
+      report.searchRows = await js(`[...document.querySelectorAll('#settings-list .setting .t')].map(e=>e.textContent)`);
+      await js(`selectSettingsCat('Profiles'); activateSettingRow(document.querySelector('[data-setting="profileName"]')); 'André'.split('').forEach(c=>oskKey(c)); oskKey('{done}')`); await wait(200);
+      report.profile = await js(`settings.profileName + ' | ' + document.querySelector('#start-page h1').textContent`);
+      await js(`selectSettingsCat('Start, home, and new tabs'); setSetting('newTabPage','url'); renderSettingsPage(); activateSettingRow(document.querySelector('[data-setting="newTabUrl"]'))`); await wait(200);
       report.textOsk = await js(`state.overlay + ' ' + state.osk.target`);
       await js(`'localhost:8765/page.html'.split('').forEach(c=>oskKey(c)); oskKey('{done}')`); await wait(200);
       report.newTabUrl = await js(`settings.newTabUrl + ' | ' + document.querySelector('[data-setting="newTabUrl"] .v').textContent`);
@@ -75,6 +81,11 @@ app.on('browser-window-created', (_e, win) => {
       await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`settings.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
       await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
       report.barFocused = await js(`focused && focused.id`); await shot('7-bar');
+      await js(`actions.newtab()`); await wait(300);
+      const before = await js(`state.tabs.length`);
+      await js(`document.querySelector('.tab:last-child .x').click()`); await wait(200);
+      report.closeX = before + ' -> ' + await js(`state.tabs.length`);
+      await js(`setSetting('cursorSize', 1.3); switchTab(1); state.barFocus=false; setFocus(null); render(); state.cursor={x:600,y:300}; placeCursor()`); await wait(300); await shot('14-cursor-large');
     } catch (e) { report.error = String(e.stack || e); }
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
     app.quit();
