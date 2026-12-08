@@ -19,6 +19,9 @@ const DEFAULT_FAVORITES = [
 const TILE_COLORS = ['#c4302b', '#3366cc', '#24292f', '#6441a5', '#ff4500', '#de5833', '#107c10', '#0f9d58', '#8a2be2', '#00838f'];
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const PAGE_TITLES = { start: 'Start', welcome: 'Welcome' };
+// Cursor speed presets: multiplier on the stick response curve.
+const CURSOR_SPEEDS = { slow: 0.35, medium: 0.6, fast: 1 };
+const SPEED_NAMES = { slow: 'Slow', medium: 'Medium', fast: 'Fast' };
 
 /* ------------------------------------------------------------------ state */
 const state = {
@@ -30,6 +33,7 @@ const state = {
   osk: { target: null, text: '', shift: false, masked: false },
   ctx: null,
   favorites: load('favorites', DEFAULT_FAVORITES),
+  cursorSpeed: load('cursorSpeed', 'medium'),
 };
 let nextTabId = 1;
 let focused = null;
@@ -156,6 +160,13 @@ const actions = {
     toast('Added to favorites');
   },
   zoomreset() { closeOverlay(); setZoom(1); },
+  cursorspeed() {
+    const order = Object.keys(CURSOR_SPEEDS);
+    state.cursorSpeed = order[(order.indexOf(state.cursorSpeed) + 1) % order.length];
+    save('cursorSpeed', state.cursorSpeed);
+    renderSpeed();
+    toast(`Cursor speed: ${SPEED_NAMES[state.cursorSpeed]}`);
+  },
   fullscreen() { closeOverlay(); window.host.toggleFullscreen(); },
   quit() { window.host.quit(); },
 };
@@ -267,6 +278,11 @@ function renderStrip() {
     const el = $(`.tab[data-tab="${Math.min(keepFocus, state.tabs.length - 1)}"]`);
     if (el) { focused = el; el.classList.add('focused'); }
   }
+}
+
+function renderSpeed() {
+  if (!CURSOR_SPEEDS[state.cursorSpeed]) state.cursorSpeed = 'medium';
+  $('#menu-speed').textContent = `Cursor speed: ${SPEED_NAMES[state.cursorSpeed]}`;
 }
 
 function renderTiles() {
@@ -627,11 +643,14 @@ const REPEATABLE = new Set(['up', 'down', 'left', 'right', 'X']);
 const DEAD = 0.22;
 const prev = {};
 const repeatAt = {};
-let stickDir = null, stickRepeatAt = 0;
+let stickDir = null, stickRepeatAt = 0, lastFrame = 0;
 
 const dz = v => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD));
 
 function pollGamepads(now) {
+  // Scale motion by elapsed time so speed is the same on 60 Hz and 144 Hz screens.
+  const dt = lastFrame ? Math.min(now - lastFrame, 50) / 16.67 : 1;
+  lastFrame = now;
   const pads = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
   const pressed = {};
   let lx = 0, ly = 0, rx = 0, ry = 0;
@@ -652,11 +671,11 @@ function pollGamepads(now) {
     // Left stick: analog cursor with a response curve (fine aim near center, fast at full tilt).
     const mag = Math.hypot(lx, ly);
     if (mag > 0) {
-      const speed = 3 + 26 * mag * mag;
+      const speed = (2 + 24 * mag * mag) * CURSOR_SPEEDS[state.cursorSpeed] * dt;
       moveCursor((lx / mag) * speed * Math.min(mag, 1), (ly / mag) * speed * Math.min(mag, 1));
     }
     // Right stick: smooth scroll.
-    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) pageScroll(rx * 34, ry * 34);
+    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) pageScroll(rx * 34 * dt, ry * 34 * dt);
   } else {
     // Left stick behaves like the D-pad in menus.
     let dir = null;
@@ -664,7 +683,7 @@ function pollGamepads(now) {
     if (dir && dir !== stickDir) { press(dir); stickRepeatAt = now + 380; }
     else if (dir && now >= stickRepeatAt) { press(dir); stickRepeatAt = now + 140; }
     stickDir = dir;
-    if (!state.overlay && Math.abs(ry) > 0.02) internalScroll(ry * 30);
+    if (!state.overlay && Math.abs(ry) > 0.02) internalScroll(ry * 30 * dt);
   }
   requestAnimationFrame(pollGamepads);
 }
@@ -676,6 +695,7 @@ window.addEventListener('gamepaddisconnected', () => toast('Controller disconnec
 (async function boot() {
   buildOsk();
   renderTiles();
+  renderSpeed();
   window.host.onOpenTab(url => newTab(url));
   window.host.onContextMenu(p => {
     const t = activeTab();

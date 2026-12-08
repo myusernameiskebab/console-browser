@@ -34,7 +34,8 @@ app.on('browser-window-created', (_e, win) => {
       await js(`state.cursor={x:700,y:300}; placeCursor(); press('X')`); await wait(800);
       report.ctxOverlay = await js(`state.overlay`); await shot('5-ctx');
       await js(`press('B'); press('MENU')`); await wait(300); await shot('6-menu');
-      await js(`press('B')`); await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
+      await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`state.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
+      await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
       report.barFocused = await js(`focused && focused.id`); await shot('7-bar');
     } catch (e) { report.error = String(e.stack || e); }
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));

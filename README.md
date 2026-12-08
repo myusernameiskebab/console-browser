@@ -33,6 +33,8 @@ button so Chromium exposes it.
 | View | Full screen on/off | F11 |
 | Menu | Menu; Enter on keyboard | F3 |
 
+Cursor speed (Slow / Medium / Fast, default Medium) is in the ⋯ menu.
+
 Clicking a text field on a web page opens the on-screen keyboard automatically.
 
 ## Package installers
