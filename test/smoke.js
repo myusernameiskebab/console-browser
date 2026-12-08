@@ -20,7 +20,7 @@ app.on('browser-window-created', (_e, win) => {
       await js(`'localhost:8765/page.html'.split('').forEach(c=>oskKey(c))`); await wait(200); await shot('3-osk');
       await js(`oskKey('{enter}')`); await wait(2500);
       report.url = await js(`activeTab().url`);
-      await js(`state.cursor={x:200,y:65}; placeCursor(); press('A'); release('A')`); await wait(800);
+      await js(`state.cursor={x:200,y:65+stageRect().top}; placeCursor(); press('A'); release('A')`); await wait(800);
       report.overlayAfterClick = await js(`state.overlay`);
       await js(`'hllo'.split('').forEach(c=>oskKey(c)); oskKey('{left}'); oskKey('{left}'); oskKey('{left}'); oskKey('e'); oskKey('{right}'); oskKey('{right}'); oskKey('{right}')`); await wait(300); await shot('4b-osk-page');
       report.pageValue = await js(`activeTab().view.executeJavaScript('q.value')`);
@@ -30,7 +30,7 @@ app.on('browser-window-created', (_e, win) => {
       // Hold A and drag across text: should select it.
       const pr = await js(`activeTab().view.executeJavaScript('JSON.stringify(para.getBoundingClientRect())')`); report.para = pr;
       const prr = JSON.parse(pr);
-      await js(`state.cursor={x:${prr.x + 3},y:${prr.y + prr.height / 2}}; placeCursor(); press('A')`); await wait(100);
+      await js(`state.cursor={x:${prr.x + 3},y:${prr.y + prr.height / 2}+stageRect().top}; placeCursor(); press('A')`); await wait(100);
       await js(`for(let i=0;i<12;i++) moveCursor(20,0)`); await wait(100);
       await js(`release('A')`); await wait(200);
       report.dragSelection = await js(`activeTab().view.executeJavaScript('String(getSelection())')`);
@@ -39,7 +39,7 @@ app.on('browser-window-created', (_e, win) => {
       await js(`press('RT'); press('RT')`); await wait(500);
       report.zoom = await js(`activeTab().zoom`);
       await shot('4-page');
-      await js(`state.cursor={x:700,y:300}; placeCursor(); press('X')`); await wait(800);
+      await js(`state.cursor={x:700,y:300+stageRect().top}; placeCursor(); press('X')`); await wait(800);
       report.ctxOverlay = await js(`state.overlay`); await shot('5-ctx');
       await js(`press('B'); press('MENU')`); await wait(300); await shot('6-menu');
       // Settings, history, downloads, permissions
@@ -79,13 +79,24 @@ app.on('browser-window-created', (_e, win) => {
       await js(`actions.extensions()`); await wait(400); await shot('8-extensions');
       report.extList = await js(`window.host.extList()`);
       await js(`press('B')`); await js(`actions.cursorspeed()`); report.speed = await js(`settings.cursorSpeed + ' ' + document.getElementById('menu-speed').textContent`);
-      await js(`moveCursor(0,-2000); moveCursor(0,-10)`); await wait(200);
-      report.barFocused = await js(`focused && focused.id`); await shot('7-bar');
+      // Cursor over the toolbar: A clicks the address bar.
+      await js(`const r=document.getElementById('address').getBoundingClientRect(); state.cursor={x:r.left+200,y:r.top+r.height/2+400}; moveCursor(0,-400)`); await wait(200); await shot('7-bar');
+      report.hoverAddress = await js(`hovered && hovered.id`);
+      await js(`press('A')`); await wait(200);
+      report.addressOsk = await js(`state.overlay + ' ' + state.osk.target`);
+      await js(`press('B')`);
+      // Cursor on the Settings page: A on a sidebar category opens it.
+      await js(`actions.settings()`); await wait(300);
+      await js(`const r=document.querySelector('[data-scat="Languages"]').getBoundingClientRect(); state.cursor={x:r.left+60,y:r.top+20}; moveCursor(0,0); press('A')`); await wait(300);
+      report.cursorCat = await js(`settingsCat + ' cursorHidden=' + document.getElementById('cursor').hidden`); await shot('9d-settings-cursor');
+      await js(`press('down')`); await wait(100);
+      report.dpadMode = await js(`state.mode + ' ' + (focused && (focused.dataset.scat || focused.id))`);
+      await js(`state.mode='cursor'; render()`);
       await js(`actions.newtab()`); await wait(300);
       const before = await js(`state.tabs.length`);
-      await js(`document.querySelector('.tab:last-child .x').click()`); await wait(200);
+      await js(`const r=document.querySelector('.tab:last-child .x').getBoundingClientRect(); state.cursor={x:r.left+r.width/2,y:r.top+r.height/2}; moveCursor(0,0); press('A'); release('A')`); await wait(200);
       report.closeX = before + ' -> ' + await js(`state.tabs.length`);
-      await js(`setSetting('cursorSize', 1.3); switchTab(1); state.barFocus=false; setFocus(null); render(); state.cursor={x:600,y:300}; placeCursor()`); await wait(300); await shot('14-cursor-large');
+      await js(`setSetting('cursorSize', 1.3); switchTab(1); state.mode='cursor'; setFocus(null); render(); state.cursor={x:600,y:300}; placeCursor()`); await wait(300); await shot('14-cursor-large');
     } catch (e) { report.error = String(e.stack || e); }
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
     app.quit();

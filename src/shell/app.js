@@ -48,8 +48,9 @@ const state = {
   tabs: [],          // { id, page: 'start'|'welcome'|'web', url, title, view, zoom }
   active: 0,
   overlay: null,     // 'menu' | 'hub' | 'ctx' | 'osk' | null
-  barFocus: false,   // on a web page, focus is up in the tab strip / toolbar instead of the cursor
-  cursor: { x: 400, y: 300 },
+  mode: 'cursor',    // 'cursor': left stick drives the pointer anywhere in the window; 'focus': D-pad moves the white focus box
+  mouse: false,      // the real mouse moved last: hide the controller cursor, show the OS pointer
+  cursor: { x: 400, y: 300 },   // window coordinates
   osk: { target: null, text: '', shift: false, masked: false },
   ctx: null,
   favorites: load('favorites', DEFAULT_FAVORITES),
@@ -61,7 +62,16 @@ const lastFocusPerLayer = {};
 
 const activeTab = () => state.tabs[state.active];
 const isWeb = (t = activeTab()) => t.page === 'web';
-const inPage = () => !state.overlay && isWeb() && !state.barFocus;
+const cursorMode = () => !state.overlay && state.mode === 'cursor';
+// Is the cursor over the web page area of a web tab?
+function overPage() {
+  if (!isWeb()) return false;
+  const r = stageRect();
+  return state.cursor.x >= r.left && state.cursor.x < r.right && state.cursor.y >= r.top && state.cursor.y < r.bottom;
+}
+const inPage = () => cursorMode() && overPage();
+// Cursor position inside the web page, for sendInputEvent.
+function pagePt() { const r = stageRect(); return { x: Math.round(state.cursor.x - r.left), y: Math.round(state.cursor.y - r.top) }; }
 
 /* ------------------------------------------------------------------ url helpers */
 function toUrl(input) {
@@ -101,7 +111,11 @@ function ensureView(tab) {
   v.addEventListener('page-title-updated', e => { tab.title = e.title; updateHistoryTitle(v.getURL(), e.title); render(); });
   v.addEventListener('did-start-loading', () => { tab.loading = true; render(); });
   v.addEventListener('did-stop-loading', () => { tab.loading = false; render(); });
-  v.addEventListener('dom-ready', () => { tab.ready = true; tab.wcId = v.getWebContentsId(); v.setZoomFactor(tab.zoom); });
+  v.addEventListener('dom-ready', () => {
+    tab.ready = true; tab.wcId = v.getWebContentsId(); v.setZoomFactor(tab.zoom);
+    tab.pointerCss = null;   // a new document drops inserted CSS
+    if (padActive) hidePointerIn(tab);
+  });
   $('#views').appendChild(v);
   tab.view = v;
   return v;
@@ -113,7 +127,7 @@ function navigate(tab, url) {
   tab.url = url;
   tab.title = hostOf(url);
   if (tab.ready) v.loadURL(url).catch(() => {}); else v.src = url;   // downloads abort the navigation: that's fine
-  state.barFocus = false;
+  if (padActive) state.mode = 'cursor';
   render();
 }
 
@@ -121,7 +135,6 @@ function showPage(page) {
   const t = activeTab();
   t.page = page;
   if (page !== 'web') t.title = PAGE_TITLES[page];
-  state.barFocus = false;
   closeOverlay();
   setFocus(null);
   persistTabs();
@@ -131,7 +144,6 @@ function showPage(page) {
 function switchTab(i) {
   if (!state.tabs.length) return;
   state.active = (i + state.tabs.length) % state.tabs.length;
-  state.barFocus = false;
   if (focused && !focused.closest('#chrome')) setFocus(null);
   render();
 }
@@ -266,11 +278,10 @@ function openContextMenu(p) {
     return fn;
   });
   // Place next to the cursor, kept on screen.
-  const sr = stageRect();
   openOverlay('ctx');
   const w = panel.offsetWidth, h = panel.offsetHeight;
-  panel.style.left = Math.min(sr.left + state.cursor.x + 24, innerWidth - w - 16) + 'px';
-  panel.style.top = Math.max(16, Math.min(sr.top + state.cursor.y, innerHeight - h - 70)) + 'px';
+  panel.style.left = Math.min(state.cursor.x + 24, innerWidth - w - 16) + 'px';
+  panel.style.top = Math.max(16, Math.min(state.cursor.y, innerHeight - h - 70)) + 'px';
 }
 
 /* ------------------------------------------------------------------ rendering */
@@ -288,12 +299,12 @@ function render() {
   }
   state.tabs.forEach(tab => tab.view && tab.view.classList.toggle('hidden', tab !== t || !isWeb(tab)));
   $('#loading').hidden = !(t.loading && isWeb(t));
-  $('#cursor').hidden = !inPage();
+  $('#cursor').hidden = !cursorMode() || state.mouse;
   $('[data-action="back"]').disabled = !(isWeb(t) || (t.view && t.url));
   $('[data-action="forward"]').disabled = !(t.view && isWeb(t) && t.ready && t.view.canGoForward());
   if (focused && (!document.body.contains(focused) || focused.disabled || focused.offsetParent === null)) setFocus(null);
-  if (!inPage() && !focused) focusDefault();
-  if (inPage() && focused) setFocus(null);
+  if (!cursorMode() && !focused) focusDefault();
+  if (cursorMode() && focused) setFocus(null);
   placeCursor();
   renderHints();
 }
@@ -411,7 +422,7 @@ function setFocus(el) {
   renderHints();
 }
 function focusDefault() {
-  if (inPage()) return;
+  if (cursorMode()) return;
   const items = navItems();
   if (!items.length) return;
   const remembered = lastFocusPerLayer[layerKey()];
@@ -447,7 +458,7 @@ function moveFocus(dir) {
     if (score < bestScore) { bestScore = score; best = el; }
   }
   if (best) setFocus(best);
-  else if (dir === 'down' && !state.overlay && isWeb() && state.barFocus) { state.barFocus = false; setFocus(null); render(); }
+  else if (dir === 'down' && !state.overlay && isWeb()) { state.mode = 'cursor'; setFocus(null); render(); }
 }
 
 function activate(el) {
@@ -675,23 +686,66 @@ function placeCursor() {
   c.style.left = state.cursor.x + 'px';
   c.style.top = state.cursor.y + 'px';
 }
+let hovered = null, wasOverPage = false;
+// The shell element under the cursor (tab, button, tile, settings row...), if any.
+function shellTargetAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el || el.tagName === 'WEBVIEW') return null;
+  return el;
+}
+function updateHover() {
+  const el = !overPage() && cursorMode() ? shellTargetAt(state.cursor.x, state.cursor.y) : null;
+  const nav = el && el.closest('[data-nav]');
+  if (nav !== hovered) {
+    if (hovered) hovered.classList.remove('chover');
+    hovered = nav;
+    if (hovered) hovered.classList.add('chover');
+  }
+}
 function moveCursor(dx, dy) {
-  const r = stageRect();
-  // Pushing past the top edge hands focus to the toolbar / tab strip.
-  if (state.cursor.y <= 0 && dy < 0 && Math.abs(dy) > Math.abs(dx)) { state.cursor.y = 30; state.barFocus = true; setFocus(null); return render(); }
-  state.cursor.x = Math.max(0, Math.min(r.width - 1, state.cursor.x + dx));
-  state.cursor.y = Math.max(0, Math.min(r.height - 1, state.cursor.y + dy));
+  state.cursor.x = Math.max(0, Math.min(innerWidth - 1, state.cursor.x + dx));
+  state.cursor.y = Math.max(0, Math.min(innerHeight - 1, state.cursor.y + dy));
   placeCursor();
-  const v = activeTab().view;
+  const v = activeTab().view, over = overPage();
   // While A is held, moves carry the left button so pages see a drag (text selection, sliders...).
-  if (v) v.sendInputEvent({ type: 'mouseMove', x: Math.round(state.cursor.x), y: Math.round(state.cursor.y), modifiers: state.mouseHeld ? ['leftbuttondown'] : [] });
+  if (v && isWeb() && (over || state.mouseHeld)) {
+    const p = pagePt();
+    v.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y, modifiers: state.mouseHeld ? ['leftbuttondown'] : [] });
+  } else if (v && isWeb() && wasOverPage) {
+    const p = pagePt();
+    v.sendInputEvent({ type: 'mouseLeave', x: p.x, y: p.y });
+  }
+  wasOverPage = over;
+  updateHover();
+}
+// A with the cursor over the browser's own UI: click what is under it.
+function shellClick() {
+  const el = shellTargetAt(state.cursor.x, state.cursor.y);
+  if (!el) return;
+  rumble();
+  $('#cursor').classList.add('down');
+  setTimeout(() => $('#cursor').classList.remove('down'), 120);
+  const x = el.closest('[data-close]');
+  if (x) return closeTab(+x.closest('.tab').dataset.tab);
+  const nav = el.closest('[data-nav]');
+  if (nav && !nav.disabled) activate(nav);
+}
+// X with the cursor over the browser's own UI: close a tab, delete a history entry or favorite.
+function shellSecondary() {
+  const el = shellTargetAt(state.cursor.x, state.cursor.y);
+  const nav = el && el.closest('[data-nav]');
+  if (!nav) return;
+  if (nav.dataset.tab !== undefined) return closeTab(+nav.dataset.tab);
+  const keep = focused; focused = nav;
+  press('X', false, true);
+  if (focused === nav) focused = keep;
 }
 let lastDown = { t: 0, x: 0, y: 0 };
 // Hold A = hold the left mouse button. Down on press, up on release.
 function pageMouseDown() {
   const v = activeTab().view;
   if (!v) return;
-  const x = Math.round(state.cursor.x), y = Math.round(state.cursor.y);
+  const { x, y } = pagePt();
   const now = performance.now();
   const clickCount = now - lastDown.t < 400 && Math.hypot(x - lastDown.x, y - lastDown.y) < 12 ? 2 : 1;
   lastDown = { t: now, x, y };
@@ -706,14 +760,14 @@ function pageMouseUp() {
   $('#cursor').classList.remove('down');
   const v = activeTab().view;
   if (!v || !held) return;
-  const x = Math.round(state.cursor.x), y = Math.round(state.cursor.y);
+  const { x, y } = pagePt();
   v.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: held.clickCount });
   afterPageClick();
 }
 function pageClick(button = 'left') {
   const v = activeTab().view;
   if (!v) return;
-  const x = Math.round(state.cursor.x), y = Math.round(state.cursor.y);
+  const { x, y } = pagePt();
   v.sendInputEvent({ type: 'mouseDown', x, y, button, clickCount: 1 });
   v.sendInputEvent({ type: 'mouseUp', x, y, button, clickCount: 1 });
   if (button === 'left') afterPageClick();
@@ -730,7 +784,8 @@ function pageScroll(dx, dy) {
   const v = activeTab().view;
   if (!v || (!dx && !dy)) return;
   // Chromium wheel convention: positive delta scrolls up/left.
-  v.sendInputEvent({ type: 'mouseWheel', x: Math.round(state.cursor.x), y: Math.round(state.cursor.y), deltaX: -dx, deltaY: -dy, canScroll: true });
+  const p = pagePt();
+  v.sendInputEvent({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: -dx, deltaY: -dy, canScroll: true });
 }
 function internalScroll(dy) {
   const p = isInternal(activeTab().page) ? $(`#${activeTab().page}-page`) : null;
@@ -739,21 +794,24 @@ function internalScroll(dy) {
 
 /* ------------------------------------------------------------------ input dispatch */
 // Logical buttons, shared by gamepad and keyboard.
-function press(btn, repeat = false) {
+function press(btn, repeat = false, focusOnly = false) {
   const ov = state.overlay;
+  if (!focusOnly) controllerUsed();
   // Auto-repeat only for directions and for backspace on the keyboard.
   if (repeat && !['up', 'down', 'left', 'right'].includes(btn) && !(ov === 'osk' && btn === 'X')) return;
   switch (btn) {
     case 'A':
       if (inPage()) return pageMouseDown();
+      if (cursorMode()) return shellClick();
       return activate(focused);
     case 'B':
       if (ov) return closeOverlay();
-      if (state.barFocus) { state.barFocus = false; setFocus(null); return render(); }
+      if (isWeb() && state.mode === 'focus') { state.mode = 'cursor'; setFocus(null); return render(); }
       return actions.back();
     case 'X':
       if (ov === 'osk') return oskKey('{bksp}');
       if (inPage()) return pageClick('right');
+      if (cursorMode() && !focusOnly) return shellSecondary();
       if (!ov && focused && focused.dataset.tab !== undefined) return closeTab(+focused.dataset.tab);
       if (!ov && focused && focused.dataset.hist !== undefined) { historyItems.splice(+focused.dataset.hist, 1); saveHistorySoon(); renderHistoryPage(); setFocus(null); return focusDefault(); }
       if (!ov && focused && focused.dataset.dl !== undefined && focused.dataset.kind === 'main') { const side = focused.nextElementSibling; if (side) activateDownload(side); return; }
@@ -787,12 +845,45 @@ function press(btn, repeat = false) {
         if (btn === 'up' || btn === 'down') return pageScroll(0, btn === 'up' ? -160 : 160);
         return moveCursor(btn === 'left' ? -60 : 60, 0);
       }
+      // The D-pad switches to the focus box (handy for lists and the keyboard).
+      if (cursorMode()) { state.mode = 'focus'; render(); return; }
       return moveFocus(btn);
   }
 }
 
 function release(btn) {
   if (btn === 'A' && state.mouseHeld) pageMouseUp();
+}
+
+/* ---- controller vs real mouse ----
+ * Using the controller hides the OS pointer (also inside web pages); moving the
+ * real mouse brings it back and hides the controller cursor until the pad is used again. */
+let padActive = false;
+const HIDE_POINTER_CSS = '*, *::before, *::after { cursor: none !important; }';
+function hidePointerIn(tab) {
+  if (!tab.view || !tab.ready || tab.pointerCss) return;
+  tab.pointerCss = tab.view.insertCSS(HIDE_POINTER_CSS).catch(() => null);
+}
+function showPointerIn(tab) {
+  const key = tab.pointerCss;
+  tab.pointerCss = null;
+  if (key && tab.view) key.then(k => k && tab.view.removeInsertedCSS(k).catch(() => {}));
+}
+function controllerUsed() {
+  if (state.mouse) { state.mouse = false; $('#cursor').hidden = !cursorMode(); }
+  if (padActive) return;
+  padActive = true;
+  document.body.classList.add('pad-active');
+  state.tabs.forEach(hidePointerIn);
+}
+function mouseUsed() {
+  if (!padActive && state.mouse) return;
+  padActive = false;
+  state.mouse = true;
+  document.body.classList.remove('pad-active');
+  state.tabs.forEach(showPointerIn);
+  if (hovered) { hovered.classList.remove('chover'); hovered = null; }
+  $('#cursor').hidden = true;
 }
 
 /* ---- keyboard fallback (also handy for testing without a controller) ---- */
@@ -883,15 +974,22 @@ function pollGamepads(now) {
     prev[name] = down;
   }
 
-  if (inPage()) {
-    // Left stick: analog cursor with a response curve (fine aim near center, fast at full tilt).
+  if (!state.overlay) {
+    // Left stick: analog cursor anywhere in the window, with a response curve (fine aim near center, fast at full tilt).
     const mag = Math.hypot(lx, ly);
     if (mag > 0) {
+      controllerUsed();
+      if (state.mode !== 'cursor') { state.mode = 'cursor'; setFocus(null); render(); }
       const speed = cursorSpeedFor(Math.min(mag, 1), now) * dt;
       moveCursor((lx / mag) * speed * Math.min(mag, 1), (ly / mag) * speed * Math.min(mag, 1));
     }
-    // Right stick: smooth scroll.
-    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) pageScroll(rx * 34 * dt, ry * 34 * dt * (settings.invertScroll ? -1 : 1));
+    // Right stick: smooth scroll (web page, or Start / Settings / History / Downloads).
+    const inv = settings.invertScroll ? -1 : 1;
+    if (Math.abs(ry) > 0.02 || Math.abs(rx) > 0.02) {
+      controllerUsed();
+      if (isWeb()) pageScroll(rx * 34 * dt, ry * 34 * dt * inv);
+      else internalScroll(ry * 30 * dt * inv);
+    }
   } else {
     // Left stick behaves like the D-pad in menus.
     let dir = null;
@@ -930,7 +1028,9 @@ async function boot() {
   targets.forEach(u => newTab(u, false));
   switchTab(targets[0] === 'welcome' ? 0 : Math.min(session?.active || 0, state.tabs.length - 1));
   const r = stageRect();
-  state.cursor = { x: r.width / 2, y: r.height / 2 };
+  state.cursor = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  window.host.onOsMouseMoved(mouseUsed);
+  document.addEventListener('mousemove', e => { if (e.movementX || e.movementY) mouseUsed(); });
   focusDefault();
   render();
   requestAnimationFrame(pollGamepads);

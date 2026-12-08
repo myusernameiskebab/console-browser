@@ -2,7 +2,7 @@
 // One fullscreen window hosts the "shell" UI (src/shell). Web pages live in
 // <webview> tags inside the shell so overlays (cursor, keyboard, tab switcher)
 // can draw on top of them.
-const { app, BrowserWindow, ipcMain, clipboard, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -96,6 +96,16 @@ function createWindow() {
   });
   win.removeMenu();
   win.loadFile(path.join(__dirname, 'shell', 'index.html'));
+
+  // Tell the shell when the real mouse moves, so it can show the OS pointer again
+  // (the controller cursor hides it). Polled because moves over web pages never reach the shell.
+  let lastPt = null;
+  const mouseTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return clearInterval(mouseTimer);
+    const p = screen.getCursorScreenPoint();
+    if (lastPt && (p.x !== lastPt.x || p.y !== lastPt.y)) win.webContents.send('os-mouse-moved');
+    lastPt = p;
+  }, 120);
 
   if (SCREENSHOT) {
     win.webContents.once('did-finish-load', () => {

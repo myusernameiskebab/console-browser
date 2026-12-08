@@ -24,4 +24,5 @@ contextBridge.exposeInMainWorld('host', {
   copy: (text) => ipcRenderer.invoke('copy', text),
   onContextMenu: (cb) => ipcRenderer.on('context-menu', (_e, p) => cb(p)),
   onOpenTab: (cb) => ipcRenderer.on('open-tab', (_e, url) => cb(url)),
+  onOsMouseMoved: (cb) => ipcRenderer.on('os-mouse-moved', () => cb()),
 });

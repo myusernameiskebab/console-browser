@@ -76,6 +76,13 @@ row: press A to switch to the next option.
 - System: hardware acceleration (Automatic / On / Off), restart
 - Reset settings, About Console Browser
 
+The controller cursor works everywhere: web pages, the tab strip, the toolbar
+and the Start / Settings / History / Downloads pages. A clicks whatever is
+under it; X over a tab closes it. The D-pad switches to the white focus box
+(menus and the keyboard still use it), and the left stick switches back.
+While the controller is in use the mouse pointer is hidden (also inside web
+pages); moving the real mouse shows it again and hides the controller cursor.
+
 Tabs have an X close button (middle click also closes a tab; with a
 controller, focus a tab and press X).
 
