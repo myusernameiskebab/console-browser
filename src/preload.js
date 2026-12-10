@@ -39,4 +39,11 @@ contextBridge.exposeInMainWorld('host', {
   closeWindow: () => ipcRenderer.invoke('close-window'),
   newWindow: (priv) => ipcRenderer.invoke('new-window', priv),
   taskMetrics: (ids) => ipcRenderer.invoke('task-metrics', ids),
+  setMaterial: (m) => ipcRenderer.invoke('set-material', m),
+  siteInfo: (wcId) => ipcRenderer.invoke('site-info', wcId),
+  siteClearData: (wcId) => ipcRenderer.invoke('site-clear-data', wcId),
+  updateState: () => ipcRenderer.invoke('update-state'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdateState: (cb) => ipcRenderer.on('update-status', (_e, s) => cb(s)),
 });

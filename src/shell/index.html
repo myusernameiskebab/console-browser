@@ -19,11 +19,17 @@
       <button class="tb-btn" data-nav data-action="back" title="Back">&#x2190;</button>
       <button class="tb-btn" data-nav data-action="forward" title="Forward">&#x2192;</button>
       <button class="tb-btn" data-nav data-action="reload" title="Reload">&#x21BB;</button>
-      <button id="address" data-nav data-action="address">
-        <span id="engine-ico" class="engine-ico">G</span>
-        <span id="lock" class="lock" hidden>&#x1F512;&#xFE0E;</span>
-        <span id="address-text">Search or enter web address</span>
-      </button>
+      <div id="omnibox">
+        <!-- site information: connection, cross-site cookies, permissions (siteinfo.js) -->
+        <button id="site-btn" data-nav data-action="siteinfo" title="View site information" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8.5M17.5 8H20M4 16h2.5M11.5 16H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="16" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span class="ns">Not secure</span>
+        </button>
+        <button id="address" data-nav data-action="address">
+          <span id="engine-ico" class="engine-ico">G</span>
+          <span id="address-text">Search or enter web address</span>
+        </button>
+      </div>
       <span id="private-badge" hidden>Private</span>
       <button class="tb-btn" data-nav data-action="fav" id="fav-btn" title="Bookmark this page (Ctrl+D)">&#x2606;</button>
       <button class="tb-btn" data-nav data-action="dlbubble" id="dl-btn" title="Downloads" hidden>
@@ -310,6 +316,11 @@
     </div>
   </div>
 
+  <!-- Site information (address bar button) -->
+  <div class="overlay ctx" id="siteinfo-overlay" data-layer="siteinfo" hidden>
+    <div class="panel" id="siteinfo-panel"></div>
+  </div>
+
   <!-- Right-click menu -->
   <div class="overlay ctx" id="ctx-overlay" data-layer="ctx" hidden>
     <div class="panel" id="ctx-panel"></div>
@@ -350,5 +361,6 @@
   <script src="pages.js"></script>
   <script src="extras.js"></script>
   <script src="shortcuts.js"></script>
+  <script src="siteinfo.js"></script>
 </body>
 </html>

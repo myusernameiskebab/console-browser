@@ -159,26 +159,35 @@ function openGuide() {
 }
 
 /* ================================================================ themes
- * Each theme sets the browser colours; the page colour is the Start / Welcome background. */
+ * Each theme colours the top bar (tab strip, toolbar, address field, bookmarks bar).
+ * page / page2 are accents (Welcome page, controller guide, cursor press). */
 const THEME_VARS = {
-  edge:     { strip: '#1f1f1f', tab: '#1f1f1f', tabActive: '#3b3b3b', toolbar: '#3b3b3b', field: '#2b2b2b', fieldBorder: '#5a5a5a', page: '#0b4c8f', page2: '#1063b5', pageBg: '#1b1d21', row: '#26292e', nav: '#202226', panel: '#2b2b2b', heading: '#8fb8e8' },
+  dark:     { strip: '#1f1f1f', tab: '#1f1f1f', tabActive: '#3b3b3b', toolbar: '#3b3b3b', field: '#2b2b2b', fieldBorder: '#5a5a5a', page: '#0b4c8f', page2: '#1063b5', pageBg: '#1b1d21', row: '#26292e', nav: '#202226', panel: '#2b2b2b', heading: '#8fb8e8' },
+  edge:     { strip: '#0e2440', tab: '#0e2440', tabActive: '#1b3d66', toolbar: '#1b3d66', field: '#12304f', fieldBorder: '#3d6fa8' },
   black:    { strip: '#000000', tab: '#000000', tabActive: '#161616', toolbar: '#000000', field: '#0d0d0d', fieldBorder: '#3a3a3a', page: '#000000', page2: '#2a2a2a', pageBg: '#000000', row: '#111111', nav: '#050505', panel: '#141414', heading: '#d0d0d0' },
   midnight: { strip: '#1c1b22', tab: '#1c1b22', tabActive: '#42414d', toolbar: '#2b2a33', field: '#1c1b22', fieldBorder: '#3d6fd8', page: '#23222b', page2: '#3d6fd8', pageBg: '#1c1b22', row: '#2b2a33', nav: '#23222b', panel: '#2b2a33', heading: '#a8c7fa' },
-  purple:   { page: '#4b2477', page2: '#6b3aa8' },
-  green:    { page: '#1d5e37', page2: '#2a8050' },
-  red:      { page: '#7d1d2a', page2: '#a52a3c' },
-  graphite: { page: '#2a2e35', page2: '#3d434c' },
+  purple:   { strip: '#2a1640', tab: '#2a1640', tabActive: '#44266b', toolbar: '#44266b', field: '#331b4f', fieldBorder: '#7a52b3', page: '#4b2477', page2: '#6b3aa8' },
+  green:    { strip: '#10301d', tab: '#10301d', tabActive: '#1d5233', toolbar: '#1d5233', field: '#143d25', fieldBorder: '#3f8f5f', page: '#1d5e37', page2: '#2a8050' },
+  red:      { strip: '#3a0f16', tab: '#3a0f16', tabActive: '#66202b', toolbar: '#66202b', field: '#4a141c', fieldBorder: '#b04a5a', page: '#7d1d2a', page2: '#a52a3c' },
+  graphite: { strip: '#23262b', tab: '#23262b', tabActive: '#3a3f47', toolbar: '#3a3f47', field: '#2c3036', fieldBorder: '#5d646e', page: '#2a2e35', page2: '#3d434c' },
 };
 const CSS_VAR = { strip: '--strip', tab: '--tab', tabActive: '--tab-active', toolbar: '--toolbar', field: '--field', fieldBorder: '--field-border',
   page: '--blue', page2: '--blue-2', pageBg: '--page-bg', row: '--row', nav: '--nav-bg', panel: '--panel', heading: '--heading' };
+// Windows 11 Mica / Acrylic: on when the main process could turn it on (html.glass makes the bars see-through).
+let glassOn = false;
 function applyTheme() {
   let name = settings.theme;
-  if (name === 'blue' || !THEME_VARS[name]) name = 'edge';
-  const vars = Object.assign({}, THEME_VARS.edge, THEME_VARS[name]);
+  if (name === 'blue') name = 'edge';
+  if (!THEME_VARS[name]) name = 'dark';
+  const vars = Object.assign({}, THEME_VARS.dark, THEME_VARS[name]);
   const root = document.documentElement.style;
   for (const [k, v] of Object.entries(vars)) root.setProperty(CSS_VAR[k], v);
   document.body.dataset.theme = name;
-  window.host.titlebarColors(vars.strip, '#f2f2f2');
+  window.host.setMaterial(settings.transparency).then(ok => {
+    glassOn = ok;
+    document.documentElement.classList.toggle('glass', ok);
+    window.host.titlebarColors(ok ? '#00000000' : vars.strip, '#f2f2f2');
+  });
 }
 // Ctrl + / Ctrl - / Ctrl 0 and Ctrl+wheel zoom the page, never the browser UI.
 window.host.onZoomRequest(dir => { if (!isWeb()) return; if (dir === 0) setZoom(1); else stepZoom(dir); });

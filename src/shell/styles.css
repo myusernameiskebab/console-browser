@@ -65,7 +65,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes load { from { left: -30%; } to { left: 100%; } }
 
 /* ---------- stage ---------- */
-#stage { position: absolute; top: var(--chrome-h); bottom: var(--hint-h); left: 0; right: 0; background: var(--blue); }
+#stage { position: absolute; top: var(--chrome-h); bottom: var(--hint-h); left: 0; right: 0; background: var(--page-bg); }
 #views webview { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; }
 #views webview.hidden { visibility: hidden; }
 /* virtual cursor: teardrop pointer (tip = hotspot) or the older circle */
@@ -97,16 +97,20 @@ body.pad-active, body.pad-active * { cursor: none !important; }
 .internal::-webkit-scrollbar { display: none; }
 .internal[hidden] { display: none !important; }
 
-/* start page */
-.start-inner { max-width: 1500px; margin: 0 auto; padding: 56px 72px 72px; }
-#start-page h1 { font-size: 52px; font-weight: 300; margin: 0 0 28px; }
-#start-search { width: 100%; height: 76px; background: #fff; color: #555; font-size: 28px; text-align: left; padding: 0 28px; margin-bottom: 48px; outline-offset: 4px; }
-#start-page h2 { font-size: 26px; font-weight: 600; margin: 0 0 18px; }
-#tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 20px; }
-.tile { height: 170px; background: rgba(255,255,255,.12); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
-.tile .mono { width: 64px; height: 64px; display: grid; place-items: center; font-size: 34px; font-weight: 700; color: #fff; }
-.tile .name { font-size: 22px; }
-.tile.add .mono { background: none; border: 2px dashed #fff; font-weight: 300; }
+/* start page: normal desktop size, same scale as the top bar (no coloured block: the theme colours the top bar) */
+#start-page { background: var(--page-bg); }
+.start-inner { max-width: 760px; margin: 0 auto; padding: 9vh 24px 48px; display: flex; flex-direction: column; align-items: center; }
+#start-page h1 { font-size: 30px; font-weight: 400; margin: 0 0 22px; text-align: center; }
+#start-search { width: 100%; max-width: 620px; height: 46px; border-radius: 999px; background: var(--field); border: 1px solid var(--field-border); color: var(--muted); font-size: 16px; text-align: left; padding: 0 22px; margin-bottom: 40px; outline-offset: 2px; }
+#start-search:hover, #start-search.chover { border-color: #9a9a9a; }
+#start-page h2 { align-self: stretch; font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 10px 4px; }
+#tiles { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.tile { height: 100px; border-radius: 10px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 6px; min-width: 0; }
+.tile:hover, .tile.chover { background: rgba(255,255,255,.12); }
+.tile .mono { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; font-weight: 700; color: #fff; }
+.tile .name { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.add .mono { background: none; border: 2px dashed rgba(255,255,255,.6); font-weight: 300; }
+#start-page .focused { outline-width: 3px; outline-offset: 0; box-shadow: 0 0 12px rgba(255,255,255,.25); }
 
 /* welcome page */
 #welcome-page { display: flex; flex-direction: column; align-items: center; padding: 28px 40px 32px; overflow: hidden; }
@@ -479,3 +483,49 @@ body[data-theme="black"] .dlcard { background: #111; border: 1px solid #222; }
 
 /* ---------- bookmarks manager ---------- */
 #bookmarks-list .row .bm-ico { flex: none; }
+
+/* ---------- address bar pill: site information button + the address (#omnibox holds both) ---------- */
+#omnibox { flex: 1; min-width: 0; height: 38px; display: flex; align-items: center; gap: 2px; margin: 0 4px; padding: 0 3px; border-radius: 999px; border: 2px solid var(--field-border); background: var(--field); }
+#omnibox #address { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0 14px 0 4px; border: 0; border-radius: 999px; background: none; }
+.engine-ico[hidden] { display: none; }
+#site-btn { flex: none; height: 28px; min-width: 28px; padding: 0 5px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text); font-size: 14px; }
+#site-btn[hidden] { display: none; }
+#site-btn svg { width: 18px; height: 18px; flex: none; }
+#site-btn:hover, #site-btn.chover { background: rgba(255,255,255,.14); }
+#site-btn .ns { display: none; }
+#site-btn.insecure { color: #ff8a80; padding-right: 10px; }
+#site-btn.insecure .ns { display: inline; }
+#entry-overlay.at-address #entry-input { border-radius: 999px; padding: 0 18px; }
+
+/* ---------- site information popup (siteinfo.js): compact, like Chrome's ---------- */
+#siteinfo-panel { position: fixed; width: 400px; min-width: 0; max-height: calc(100vh - var(--chrome-h) - 20px); overflow-y: auto; padding: 6px 0 8px; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: var(--panel); box-shadow: 0 10px 32px rgba(0,0,0,.55); }
+#siteinfo-panel::-webkit-scrollbar { display: none; }
+.si-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 18px; }
+.overlay .panel .si-head h3 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-close { width: 30px; height: 30px; border-radius: 50%; font-size: 14px; color: var(--muted); flex: none; }
+.si-close:hover, .si-close.chover { background: rgba(255,255,255,.12); color: var(--text); }
+.si-sep { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 6px 0; }
+.si-title { padding: 6px 18px 2px; font-size: 14px; font-weight: 600; }
+.si-note { margin: 2px 18px 6px; font-size: 13px; color: var(--muted); line-height: 1.35; }
+#siteinfo-panel > .si-row { width: 100%; min-height: 36px; height: auto; display: flex; align-items: center; gap: 10px; padding: 4px 18px; font-size: 14px; text-align: left; white-space: nowrap; }
+#siteinfo-panel > button.si-row:hover, #siteinfo-panel > button.si-row.chover { background: rgba(255,255,255,.08); }
+#siteinfo-panel .focused { outline-width: 2px; outline-offset: -2px; box-shadow: none; }
+.si-ico { width: 20px; flex: none; text-align: center; font-size: 15px; }
+.si-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.si-val { flex: none; color: var(--muted); font-size: 13px; }
+.si-row.si-warn { color: #ff8a80; }
+.si-row.si-reload { color: #8ab4f8; }
+.si-party .si-ico { display: none; }
+.si-pill { flex: none; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.55); font-size: 13px; }
+.si-pill.off { border-color: #ff8a80; color: #ff8a80; }
+
+/* ---------- Windows 11 transparency (Mica / Acrylic): the window backdrop shows through the top bar and the Start page ---------- */
+html.glass, html.glass body { background: transparent; }
+html.glass #tabstrip { background: color-mix(in srgb, var(--strip) 45%, transparent); }
+html.glass #toolbar, html.glass #bmbar { background: color-mix(in srgb, var(--toolbar) 55%, transparent); }
+html.glass .tab { background: transparent; }
+html.glass .tab.active { background: color-mix(in srgb, var(--tab-active) 75%, transparent); }
+html.glass #omnibox { background: color-mix(in srgb, var(--field) 70%, transparent); }
+html.glass #stage { background: transparent; }
+html.glass #start-page { background: color-mix(in srgb, var(--page-bg) 50%, transparent); }
+html.glass #start-search { background: color-mix(in srgb, var(--field) 75%, transparent); }

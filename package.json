@@ -10,11 +10,20 @@
     "start:windowed": "electron . --windowed",
     "start:kiosk": "electron . --kiosk",
     "dist:linux": "electron-builder --linux AppImage deb",
-    "dist:win": "electron-builder --win nsis portable"
+    "dist:win": "electron-builder --win nsis portable --publish never",
+    "release:win": "electron-builder --win nsis portable --publish always"
   },
   "build": {
     "appId": "dev.glassframe.app",
     "productName": "Glass Frame",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "myusernameiskebab",
+        "repo": "console-browser",
+        "releaseType": "release"
+      }
+    ],
     "files": [
       "src/**/*",
       "package.json"
@@ -39,6 +48,7 @@
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
+    "electron-updater": "^6.8.11",
     "extract-zip": "^2.0.1"
   }
 }

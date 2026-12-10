@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./node_modules/**)",
+      "Read(./firefox/**)",
+      "Read(./dist/**)",
+      "Read(./package-lock.json)",
+      "Read(./test/file.bin)"
+    ]
+  }
+}

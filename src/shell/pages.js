@@ -399,6 +399,11 @@ function settingsRows(cat) {
       break;
     case 'About Glass Frame':
       act('Glass Frame', aboutText, () => {});
+      act(updateState.status === 'ready' ? `Restart to update to ${updateState.version}` : 'Check for updates', updateText(), () => {
+        if (updateState.status === 'ready') return window.host.updateInstall();
+        if (updateState.status === 'unsupported') return toast('Updates work in the installed app (Glass Frame Setup)');
+        window.host.updateCheck();
+      });
       act('Built on Electron and Chromium', 'Open source components', () => {});
       act('Ad blocker filter lists and scriptlets', 'uBlock Origin by Raymond Hill and contributors (GPLv3)', () => {});
       act('Ad blocker lists', 'EasyList, EasyPrivacy (GPLv3 / CC BY-SA 3.0), Peter Lowe\'s list', () => {});
@@ -409,6 +414,26 @@ function settingsRows(cat) {
   if (order) rows.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));   // stable
   return rows;
 }
+/* App updates (main process: 'update-*' in main.js). */
+let updateState = { status: 'idle' };
+function updateText() {
+  const s = updateState;
+  return {
+    unsupported: 'Only in the installed app (not when run from source or the portable exe)',
+    idle: 'Checks automatically', checking: 'Checking…', none: 'Glass Frame is up to date',
+    downloading: `Downloading ${s.version || ''}… ${s.percent || 0}%`,
+    ready: 'Downloaded. Installs when you close Glass Frame, or press A to restart now',
+    error: `Could not check: ${s.error || 'unknown error'}`,
+  }[s.status] || '';
+}
+function onUpdateState(s) {
+  updateState = s;
+  const t = activeTab();
+  if (t && t.page === 'settings' && settingsCat === 'About Glass Frame') renderSettingsPage();
+}
+window.addEventListener('DOMContentLoaded', () => window.host.updateState().then(onUpdateState));
+window.host.onUpdateState(onUpdateState);
+
 let trackersBlocked = 0, cacheSizeText = '…';
 function refreshCacheSize() { window.host.trackerCount().then(n => { trackersBlocked = n; }); window.host.cacheSize().then(n => { cacheSizeText = n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`; if (activeTab().page === 'settings' && settingsCat === 'Privacy and security') renderSettingsPage(); }); }
 
@@ -537,7 +562,7 @@ function onSettingChanged(key, value) {
   if (key === 'buttonStyle') applyGlyphs();
   if (key === 'tabLayout') { applyAppearance(); }
   if (key === 'bookmarksBar' || key === 'lastTabClose') render();
-  if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
+  if (['theme', 'transparency', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
   if (key.startsWith('adblock')) refreshAdblock();
   if (key === 'hwAccel') { restartNeeded = true; toast('Restart Glass Frame to apply (Settings → System)'); }

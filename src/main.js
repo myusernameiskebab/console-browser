@@ -36,7 +36,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
  * Read before 'ready' (it can't change while running). Auto = on, unless the GPU
  * process crashed in the last session, then off until a launch goes fine. */
 const LAUNCH_PREFS = path.join(app.getPath('userData'), 'launch-prefs.json');
-let launchPrefs = { hwAccel: 'auto', gpuCrashed: false, startFullscreen: true };
+let launchPrefs = { hwAccel: 'auto', gpuCrashed: false, startFullscreen: true, material: 'mica' };
 try { launchPrefs = Object.assign(launchPrefs, JSON.parse(fs.readFileSync(LAUNCH_PREFS, 'utf8'))); } catch {}
 function saveLaunchPrefs() { try { fs.mkdirSync(path.dirname(LAUNCH_PREFS), { recursive: true }); fs.writeFileSync(LAUNCH_PREFS, JSON.stringify(launchPrefs)); } catch {} }
 const hwAccelOff = launchPrefs.hwAccel === 'off' || (launchPrefs.hwAccel === 'auto' && launchPrefs.gpuCrashed);
@@ -48,6 +48,19 @@ if (launchPrefs.hwAccel === 'auto' && launchPrefs.gpuCrashed) {
 app.on('child-process-gone', (_e, d) => {
   if (d.type === 'GPU' && d.reason !== 'clean-exit' && launchPrefs.hwAccel === 'auto') { launchPrefs.gpuCrashed = true; saveLaunchPrefs(); }
 });
+
+/* ---------------------------------------------------------------- Windows 11 transparency
+ * Mica / Acrylic behind the top bar and the Start page (Settings > Appearance). Needs
+ * Windows 11 22H2 (build 22621) or newer; elsewhere the window stays solid. */
+const GLASS_OK = process.platform === 'win32' && +(require('os').release().split('.')[2] || 0) >= 22621;
+const SOLID_BG = '#0b0d10';
+function glassOf(m) { return GLASS_OK && (m === 'mica' || m === 'acrylic') ? m : null; }
+function applyMaterial(win, m) {
+  const g = glassOf(m) || 'none';
+  if (!GLASS_OK || win.isDestroyed() || win.glassMat === g) return;
+  win.glassMat = g;
+  try { win.setBackgroundColor(g !== 'none' ? '#00000000' : SOLID_BG); win.setBackgroundMaterial(g); } catch {}
+}
 
 /* ---------------------------------------------------------------- extensions
  * Unpacked Chrome-style (WebExtension) extensions from <userData>/extensions.
@@ -114,14 +127,15 @@ function createWindow(opts = {}) {
   const win = new BrowserWindow({
     width: 1600,
     height: 900,
-    backgroundColor: '#0b0d10',
+    backgroundColor: glassOf(launchPrefs.material) ? '#00000000' : SOLID_BG,
+    ...(GLASS_OK ? { backgroundMaterial: glassOf(launchPrefs.material) || 'none' } : {}),
     fullscreen: startFs,
     kiosk: KIOSK,
     autoHideMenuBar: true,
     // No native frame or title bar: borderless in full screen. In a window, the
     // minimise / maximise / close buttons are drawn over the right end of the tab strip.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1f1f1f', symbolColor: '#f2f2f2', height: 42 },
+    titleBarOverlay: { color: glassOf(launchPrefs.material) ? '#00000000' : '#1f1f1f', symbolColor: '#f2f2f2', height: 42 },
     show: false,
     title: 'Glass Frame',
     webPreferences: {
@@ -133,6 +147,7 @@ function createWindow(opts = {}) {
     },
   });
   win.removeMenu();
+  win.glassMat = glassOf(launchPrefs.material) || 'none';
   win.appFullscreen = startFs;
   win.once('ready-to-show', () => {
     if (win.appFullscreen && !KIOSK) win.setFullScreen(true);
@@ -294,6 +309,9 @@ app.on('web-contents-created', (_e, contents) => {
         selectionText: p.selectionText, isEditable: p.isEditable,
       });
     });
+    // A new page in a tab starts its own list of cross-site cookie parties.
+    contents.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) cookieParties.delete(contents.id); });
+    contents.once('destroyed', () => cookieParties.delete(contents.id));
   }
 });
 
@@ -304,6 +322,7 @@ let cfg = {
   dnt: true, thirdPartyCookies: 'allow', popups: 'tab', askDownload: false, openPdf: true,
   perms: { media: 'ask', geolocation: 'ask', notifications: 'block', 'clipboard-read': 'ask', midi: 'block', midiSysex: 'block' },
   sitePermissions: {},
+  cookieBlocks: {},   // { site: [other sites whose cookies are blocked there] }, from the site info popup
 };
 ipcMain.handle('settings-changed', (_e, c) => {
   const netChanged = ['doh', 'proxyMode', 'proxyServer'].some(k => k in c && c[k] !== cfg[k]);
@@ -383,6 +402,29 @@ function siteOf(u) {
   try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; }
 }
 
+/* Cross-site cookies, per tab, for the site info popup (address bar button): the other
+ * sites that used or set cookies on the tab's page, and whether they are blocked there. */
+const cookieParties = new Map();   // webContents id -> Map(party site -> { site, origin })
+function tabUrlOf(details) {
+  try { const wc = details.webContentsId && webContents.fromId(details.webContentsId); if (wc && !wc.isDestroyed()) return wc.getURL(); } catch {}
+  return details.referrer || '';
+}
+// { party, blocked } when a request goes to another site than the tab's page, else null.
+function crossSite(details) {
+  if (details.resourceType === 'mainFrame') return null;
+  const top = siteOf(tabUrlOf(details)), party = siteOf(details.url);
+  if (!top || !party || top === party) return null;
+  const blocked = cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict' || ((cfg.cookieBlocks || {})[top] || []).includes(party);
+  return { party, blocked };
+}
+function noteCookieParty(details, party) {
+  const id = details.webContentsId;
+  if (!id) return;
+  let m = cookieParties.get(id);
+  if (!m) cookieParties.set(id, m = new Map());
+  if (!m.has(party)) { try { m.set(party, { site: party, origin: new URL(details.url).origin }); } catch {} }
+}
+
 const pendingPermissions = new Map();
 let permId = 0;
 const ALWAYS_OK = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
@@ -405,17 +447,21 @@ function setupBrowserSession(ses = browserSession()) {
     cb({});
   });
 
-  // Do Not Track / Global Privacy Control, and optional third-party cookie blocking.
+  // Do Not Track / Global Privacy Control, and third-party cookie blocking (everywhere, or per site from the site info popup).
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
     if (cfg.dnt) { h['DNT'] = '1'; h['Sec-GPC'] = '1'; }
     if (cfg.language) h['Accept-Language'] = acceptLanguage();
-    if ((cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict') && details.referrer && siteOf(details.referrer) !== siteOf(details.url)) delete h['Cookie'];
+    const x = h['Cookie'] && crossSite(details);
+    if (x) { noteCookieParty(details, x.party); if (x.blocked) delete h['Cookie']; }
     cb({ requestHeaders: h });
   });
   ses.webRequest.onHeadersReceived((details, cb) => {
-    if ((cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict') && details.referrer && siteOf(details.referrer) !== siteOf(details.url) && details.responseHeaders) {
-      for (const k of Object.keys(details.responseHeaders)) if (k.toLowerCase() === 'set-cookie') delete details.responseHeaders[k];
+    const setCookie = details.responseHeaders ? Object.keys(details.responseHeaders).filter(k => k.toLowerCase() === 'set-cookie') : [];
+    const x = setCookie.length && crossSite(details);
+    if (x) {
+      noteCookieParty(details, x.party);
+      if (x.blocked) for (const k of setCookie) delete details.responseHeaders[k];
     }
     adblock.onHeadersReceived(details, details.responseHeaders);
     cb({ responseHeaders: details.responseHeaders });
@@ -550,15 +596,80 @@ app.on('before-quit', (e) => {
   browserSession().clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] })
     .catch(() => {}).finally(() => app.quit());
 });
+ipcMain.handle('set-material', (_e, m) => {
+  if (launchPrefs.material !== m) { launchPrefs.material = m; saveLaunchPrefs(); }
+  for (const w of BrowserWindow.getAllWindows()) applyMaterial(w, m);
+  return !!glassOf(m);
+});
+
+// Site info popup: cross-site cookie parties on the tab's page, and the site's own cookies.
+const tabContents = id => { const wc = id && webContents.fromId(id); return wc && !wc.isDestroyed() ? wc : null; };
+ipcMain.handle('site-info', async (_e, wcId) => {
+  const wc = tabContents(wcId);
+  if (!wc) return null;
+  const site = siteOf(wc.getURL());
+  const allBlocked = cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict';
+  const blocks = (cfg.cookieBlocks || {})[site] || [];
+  const parties = [...(cookieParties.get(wcId) || new Map()).values()].map(p => ({ ...p, blocked: allBlocked || blocks.includes(p.site) }));
+  let cookies = 0;
+  try { cookies = (await wc.session.cookies.get({ domain: site })).length; } catch {}
+  return { site, parties, allBlocked, cookies };
+});
+ipcMain.handle('site-clear-data', async (_e, wcId) => {
+  const wc = tabContents(wcId);
+  if (!wc) return;
+  const url = wc.getURL(), ses = wc.session;
+  try {
+    const list = await ses.cookies.get({ domain: siteOf(url) });
+    await Promise.all(list.map(c => ses.cookies.remove(`http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path}`, c.name).catch(() => {})));
+    await ses.clearStorageData({ origin: new URL(url).origin });
+  } catch {}
+});
+
 ipcMain.handle('is-kiosk', () => KIOSK);
 ipcMain.handle('ext-list', () => extStatus);
 ipcMain.handle('ext-reload', () => loadExtensions());
 ipcMain.handle('ext-open-folder', () => shell.openPath(EXT_DIR));
 ipcMain.handle('copy', (_e, text) => clipboard.writeText(String(text)));
 
+/* ---------------------------------------------------------------- updates
+ * Installed copies (the Setup installer) check GitHub Releases (package.json > build.publish)
+ * at startup and every 6 hours, download a newer version in the background and install it
+ * when the app closes, or right away from Settings > About. Not when running from source
+ * (npm start) or the portable exe, which can't replace itself. */
+const CAN_UPDATE = app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR;
+let upd = { status: CAN_UPDATE ? 'idle' : 'unsupported' };   // idle | checking | none | downloading | ready | error | unsupported
+const updater = () => require('electron-updater').autoUpdater;
+function setUpd(s) {
+  upd = Object.assign({}, upd, s);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('update-status', upd);
+}
+function checkForUpdates() { if (CAN_UPDATE && !['downloading', 'ready'].includes(upd.status)) updater().checkForUpdates().catch(() => {}); }
+function setupUpdates() {
+  if (!CAN_UPDATE) return;
+  const u = updater();
+  u.autoDownload = true;
+  u.autoInstallOnAppQuit = true;
+  u.on('checking-for-update', () => setUpd({ status: 'checking', error: '' }));
+  u.on('update-not-available', () => setUpd({ status: 'none', checked: Date.now() }));
+  u.on('update-available', i => setUpd({ status: 'downloading', version: i.version, percent: 0 }));
+  u.on('download-progress', p => setUpd({ percent: Math.round(p.percent) }));
+  u.on('update-downloaded', i => {
+    setUpd({ status: 'ready', version: i.version });
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('toast', `Glass Frame ${i.version} is ready. It installs when you close the app (or Settings → About).`);
+  });
+  u.on('error', e => setUpd({ status: 'error', error: String((e && e.message) || e).split('\n')[0].slice(0, 160) }));
+  setTimeout(checkForUpdates, 10e3);
+  setInterval(checkForUpdates, 6 * 3600e3);
+}
+ipcMain.handle('update-state', () => upd);
+ipcMain.handle('update-check', () => { checkForUpdates(); return upd; });
+ipcMain.handle('update-install', () => { if (upd.status === 'ready') updater().quitAndInstall(); });
+
 app.whenReady().then(async () => {
   setupBrowserSession();
   await loadExtensions().catch(e => console.error('extensions:', e));
   createWindow();
+  setupUpdates();
 });
 app.on('window-all-closed', () => app.quit());

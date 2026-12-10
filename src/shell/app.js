@@ -415,7 +415,11 @@ function render() {
   addr.classList.toggle('has-url', isWeb(t));
   const terms = isWeb(t) && settings.showSearchTerms && searchTermsOf(t.url);
   $('#address-text').textContent = terms || (isWeb(t) ? t.url : 'Search or enter web address');
-  $('#lock').hidden = !(isWeb(t) && /^https:/.test(t.url));
+  // Site information button on websites (warns on plain http); the search engine icon elsewhere.
+  const site = isWeb(t) && /^https?:/.test(t.url || '');
+  $('#site-btn').hidden = !site;
+  $('#site-btn').classList.toggle('insecure', site && t.url.startsWith('http:'));
+  $('#engine-ico').hidden = site;
   for (const page of Object.keys(PAGE_TITLES)) $(`#${page}-page`).hidden = t.page !== page;
   if (t.page !== state.shownPage || t.id !== state.shownTab) {
     state.shownPage = t.page; state.shownTab = t.id;
@@ -713,7 +717,7 @@ function openEntry(target, initial = '', label, masked = false) {
   input.value = initial || '';
   ov.classList.toggle('at-address', target === 'address');
   if (target === 'address') {
-    const r = $('#address').getBoundingClientRect();
+    const r = $('#omnibox').getBoundingClientRect();
     Object.assign($('#entry-panel').style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
   } else Object.assign($('#entry-panel').style, { left: '', top: '', width: '' });
   openOverlay('entry');

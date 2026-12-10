@@ -108,7 +108,8 @@ const SETTING_DEFS = [
   ['Tabs and browsing › Page navigation', 'linkPreviews', 'Link previews', 'na', null],
   ['Tabs and browsing › Media', 'drm', 'Play DRM-controlled content (Netflix, Spotify…)', 'na', null],
 
-  ['Appearance', 'theme', 'Theme', [['edge', 'Edge blue'], ['black', 'All black'], ['midnight', 'Midnight (dark blue-grey)'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'edge'],
+  ['Appearance', 'theme', 'Theme (colour of the top bar)', [['dark', 'Dark grey'], ['edge', 'Blue'], ['black', 'All black'], ['midnight', 'Midnight (dark blue-grey)'], ['purple', 'Purple'], ['green', 'Green'], ['red', 'Red'], ['graphite', 'Graphite']], 'dark'],
+  ['Appearance', 'transparency', 'Transparency effects (Windows 11)', [['mica', 'Mica'], ['acrylic', 'Acrylic (more see-through)'], ['off', 'Off']], 'mica', () => /^Win/.test(navigator.platform)],
   ['Appearance', 'bookmarksBar', 'Show bookmarks bar', [['always', 'Always'], ['start', 'Only on the Start page'], ['never', 'Never']], 'always'],
   ['Appearance', 'tabClose', 'Show close button on tabs', [['all', 'All tabs'], ['active', 'Active tab only']], 'all'],
   ['Appearance', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
@@ -159,8 +160,9 @@ const settings = (() => {
   if (saved.clearOnExit && !('historyMode' in saved)) s.historyMode = 'session';
   if (s.theme === 'blue') s.theme = 'edge';
   s.httpsExceptions = saved.httpsExceptions || [];   // hosts allowed over plain http
-  s.sitePermissions = saved.sitePermissions || {};
-  s.adblockAllow = saved.adblockAllow || [];         // sites where ads are not blocked   // { origin: { permission: 'allow'|'block' } }
+  s.sitePermissions = saved.sitePermissions || {};   // { origin: { permission: 'allow'|'block' } }
+  s.cookieBlocks = saved.cookieBlocks || {};         // { site: [other sites whose cookies are blocked there] }
+  s.adblockAllow = saved.adblockAllow || [];         // sites where ads are not blocked
   return s;
 })();
 
@@ -180,7 +182,7 @@ function mainSettings() {
     proxyMode: settings.proxyMode, proxyServer: settings.proxyServer, blockRiskyDownloads: settings.blockRiskyDownloads,
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },
-    sitePermissions: settings.sitePermissions,
+    sitePermissions: settings.sitePermissions, cookieBlocks: settings.cookieBlocks,
     adblock: settings.adblock, adblockLists: settings.adblockLists, adblockCosmetic: settings.adblockCosmetic,
     adblockAutoUpdate: settings.adblockAutoUpdate, adblockAllow: settings.adblockAllow,
   };
