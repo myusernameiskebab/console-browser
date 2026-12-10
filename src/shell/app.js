@@ -802,6 +802,7 @@ function updateHover() {
   }
 }
 function moveCursor(dx, dy) {
+  pointerActivity();
   state.cursor.x = Math.max(0, Math.min(innerWidth - 1, state.cursor.x + dx));
   state.cursor.y = Math.max(0, Math.min(innerHeight - 1, state.cursor.y + dy));
   placeCursor();
@@ -919,6 +920,7 @@ function center(el) { const r = el.getBoundingClientRect(); return [r.left + r.w
 function press(btn, repeat = false, focusOnly = false) {
   const ov = state.overlay;
   if (!focusOnly) controllerUsed();
+  pointerActivity();
   // Auto-repeat only for directions and for backspace on the keyboard.
   if (repeat && !['up', 'down', 'left', 'right'].includes(btn) && !(ov === 'osk' && btn === 'X')) return;
   switch (btn) {
@@ -1032,6 +1034,38 @@ function mouseUsed() {
   $('#cursor').hidden = true;
 }
 
+/* ---- hide the cursor while a video plays ----
+ * Only while a video is playing (or a page video is full screen): after a few
+ * seconds without moving the controller cursor or the mouse, both the controller
+ * cursor and the OS pointer hide. Any move or button brings them back. */
+const IDLE_HIDE_MS = 3000;
+let lastPointerActivity = Date.now(), cursorIdle = false, idleCheckBusy = false;
+function pointerActivity() {
+  lastPointerActivity = Date.now();
+  if (!cursorIdle) return;
+  cursorIdle = false;
+  document.body.classList.remove('cursor-idle');
+  state.tabs.forEach(t => { if (t.idlePointer) { t.idlePointer = false; if (!padActive) showPointerIn(t); } });
+}
+const VIDEO_PLAYING_JS = `[...document.querySelectorAll('video')].some(v => !v.paused && !v.ended && v.readyState > 2)`;
+async function videoPlaying() {
+  if (videoFullscreen()) return true;
+  const t = activeTab();
+  if (!t || !t.view || !t.ready || !isWeb()) return false;
+  try { return !!(await t.view.executeJavaScript(VIDEO_PLAYING_JS, false)); } catch { return false; }
+}
+setInterval(async () => {
+  if (cursorIdle || idleCheckBusy || state.overlay || Date.now() - lastPointerActivity < IDLE_HIDE_MS) return;
+  idleCheckBusy = true;
+  const playing = await videoPlaying();
+  idleCheckBusy = false;
+  if (!playing || cursorIdle || Date.now() - lastPointerActivity < IDLE_HIDE_MS) return;
+  cursorIdle = true;
+  document.body.classList.add('cursor-idle');
+  const t = activeTab();
+  if (t && !t.pointerCss) { t.idlePointer = true; hidePointerIn(t); }
+}, 1000);
+
 /* ---- keyboard fallback (also handy for testing without a controller) ---- */
 const KEYMAP = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -1040,7 +1074,7 @@ const KEYMAP = {
 window.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('#entry-overlay')) return entryKey(e);
   if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) lastInput = 'keyboard';
-  if (e.key === 'F11') { e.preventDefault(); return window.host.toggleFullscreen(); }
+  if (e.key === 'F11') { e.preventDefault(); return; }   // toggled in the main process (works inside pages too)
   if (e.ctrlKey && !e.altKey) {
     const k = e.key.toLowerCase();
     const map = { h: 'history', j: 'downloads', ',': 'settings', t: 'newtab', w: 'closetab', l: 'address', r: 'reload' };
@@ -1195,8 +1229,8 @@ async function boot() {
   switchTab(Math.min(session?.active || 0, state.tabs.length - 1));
   const r = stageRect();
   state.cursor = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  window.host.onOsMouseMoved(mouseUsed);
-  document.addEventListener('mousemove', e => { if (e.movementX || e.movementY) mouseUsed(); });
+  window.host.onOsMouseMoved(() => { pointerActivity(); mouseUsed(); });
+  document.addEventListener('mousemove', e => { if (e.movementX || e.movementY) { pointerActivity(); mouseUsed(); } });
   focusDefault();
   render();
   if (firstRun) openGuide();

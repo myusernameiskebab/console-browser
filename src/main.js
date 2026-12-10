@@ -91,7 +91,7 @@ function createWindow() {
     // No native frame or title bar: borderless in full screen. In a window, the
     // minimise / maximise / close buttons are drawn over the right end of the tab strip.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1f1f1f', symbolColor: '#f2f2f2', height: 62 },
+    titleBarOverlay: { color: '#1f1f1f', symbolColor: '#f2f2f2', height: 42 },
     show: false,
     title: 'Console Browser',
     webPreferences: {
@@ -142,13 +142,20 @@ function createWindow() {
 
 // Lock down every <webview>: no node, no custom preload, sandboxed.
 app.on('web-contents-created', (_e, contents) => {
+  // F11 toggles full screen wherever keyboard focus is (the shell or a web page),
+  // handled here before any page or the shell can swallow it.
+  contents.on('before-input-event', (e, input) => {
+    if (input.key !== 'F11' || input.control || input.alt || input.meta) return;
+    e.preventDefault();
+    if (input.type === 'keyDown' && !input.isAutoRepeat) toggleAppFullscreen();
+  });
   // Page (video) full screen: Chromium would put the whole window into OS full screen.
   // Keep the window as the user had it; the shell makes the video fill the app instead.
   contents.on('enter-html-full-screen', () => {
-    setTimeout(() => { if (win && !win.isDestroyed() && !win.isKiosk() && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 0);
+    setTimeout(() => { if (win && !win.isDestroyed() && !KIOSK && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 0);
   });
   contents.on('leave-html-full-screen', () => {
-    setTimeout(() => { if (win && !win.isDestroyed() && !win.isKiosk() && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 50);
+    setTimeout(() => { if (win && !win.isDestroyed() && !KIOSK && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 50);
   });
   contents.on('will-attach-webview', (_ev, webPreferences, params) => {
     delete webPreferences.preload;
@@ -367,14 +374,16 @@ ipcMain.handle('clear-data', async (_e, what) => {
 });
 ipcMain.handle('versions', () => ({ app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron }));
 
-ipcMain.handle('toggle-fullscreen', () => {
-  if (!win || win.isKiosk()) return;
-  appFullscreen = !appFullscreen;
+// The window's real state is the truth, so a toggle always flips what the user sees.
+function toggleAppFullscreen() {
+  if (!win || win.isDestroyed() || KIOSK) return;
+  appFullscreen = !win.isFullScreen();
   win.setFullScreen(appFullscreen);
-});
+}
+ipcMain.handle('toggle-fullscreen', toggleAppFullscreen);
 ipcMain.handle('quit', () => app.quit());
 ipcMain.handle('titlebar-colors', (_e, color, symbolColor) => {
-  try { if (win && !win.isDestroyed() && win.setTitleBarOverlay) win.setTitleBarOverlay({ color, symbolColor, height: 62 }); } catch {}
+  try { if (win && !win.isDestroyed() && win.setTitleBarOverlay) win.setTitleBarOverlay({ color, symbolColor, height: 42 }); } catch {}
 });
 ipcMain.handle('cache-size', () => browserSession().getCacheSize());
 ipcMain.handle('tracker-count', () => trackersBlocked);

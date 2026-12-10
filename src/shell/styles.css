@@ -311,3 +311,30 @@ body.vertical-tabs #toolbar > * { -webkit-app-region: no-drag; }
 html, body, #chrome { overflow: clip; }
 /* Recompute the chrome height where the bars' sizes are known, so pages start below the bookmarks bar. */
 body { --chrome-h: calc(var(--strip-h) + var(--toolbar-h) + var(--bm-h)); }
+
+/* ---------- compact top bar: tab strip + toolbar + bookmarks bar ~125px instead of ~180px ---------- */
+:root { --strip-h: 42px; --toolbar-h: 50px; }
+body.bm-visible { --bm-h: 32px; }
+#tabstrip { padding-left: 8px; gap: 4px; }
+#tabstrip-tabs { gap: 4px; }
+.tab { height: 34px; width: 240px; flex: 0 1 240px; min-width: 110px; border-radius: 8px; padding: 0 6px 0 10px; gap: 8px; font-size: 15px; }
+.tab .ico { width: 18px; height: 18px; font-size: 12px; border-radius: 3px; }
+.tab .x { width: 24px; height: 24px; margin-right: 0; font-size: 13px; }
+.ts-new { width: 34px; height: 34px; border-radius: 8px; font-size: 24px; }
+#toolbar { gap: 2px; padding: 0 8px; }
+.tb-btn { width: 40px; height: 40px; font-size: 20px; border-radius: 8px; }
+.sb-ico { width: 18px; height: 14px; border-width: 2px; border-radius: 3px; }
+.sb-ico::before { left: 3px; border-left-width: 2px; }
+#address { height: 38px; padding: 0 16px 0 6px; gap: 10px; font-size: 17px; margin: 0 4px; }
+#address .lock { font-size: 15px; }
+.engine-ico { width: 26px; height: 26px; font-size: 15px; }
+#bmbar { padding: 0 8px 2px; }
+.bm { height: 28px; gap: 6px; padding: 0 8px; border-radius: 6px; font-size: 14px; max-width: 220px; }
+.bm-ico { width: 16px; height: 16px; font-size: 11px; }
+.bm-hint { font-size: 14px; }
+#entry-overlay.at-address #entry-input { height: 38px; font-size: 17px; }
+body.vertical-tabs .tab, body.vertical-tabs .ts-new { height: 42px; }
+
+/* a video is playing and nothing moved for a few seconds: hide the controller cursor and the pointer */
+body.cursor-idle #cursor { visibility: hidden; }
+body.cursor-idle, body.cursor-idle * { cursor: none !important; }
