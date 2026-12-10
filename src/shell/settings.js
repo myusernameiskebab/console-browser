@@ -57,6 +57,7 @@ const SETTINGS_GROUPS = {
   'Search': ['', 'Additional search engines', 'Search suggestions'],
   'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media'],
   'Ad blocker': ['', 'Filter lists', 'Allowed sites', 'About'],
+  'About Glass Frame': ['', 'Updates', 'Credits'],
 };
 const SETTINGS_GROUP_NOTES = {
   'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Glass Frame blocks known trackers as you browse.',
@@ -92,6 +93,8 @@ const SETTING_DEFS = [
   ['Ad blocker › Filter lists', 'adblockLists', 'Block', [['ads', 'Ads'], ['adstrack', 'Ads and trackers'], ['full', 'Ads, trackers and annoyances (cookie banners, pop-ups)']], 'adstrack', () => settings.adblock],
   ['Ad blocker › Filter lists', 'adblockCosmetic', 'Hide ad boxes and empty ad spaces on pages', ON_OFF, true, () => settings.adblock],
   ['Ad blocker › Filter lists', 'adblockAutoUpdate', 'Update filter lists automatically (every 4 days)', ON_OFF, true, () => settings.adblock],
+
+  ['About Glass Frame › Updates', 'updateAutoCheck', 'Check for updates when Glass Frame starts', ON_OFF, true],
 
   ['Search', 'search', 'Default search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
   ['Search', 'showSearchTerms', 'Show search terms in the address bar on results pages', ON_OFF, true],
@@ -185,6 +188,7 @@ function mainSettings() {
     sitePermissions: settings.sitePermissions, cookieBlocks: settings.cookieBlocks,
     adblock: settings.adblock, adblockLists: settings.adblockLists, adblockCosmetic: settings.adblockCosmetic,
     adblockAutoUpdate: settings.adblockAutoUpdate, adblockAllow: settings.adblockAllow,
+    updateAutoCheck: settings.updateAutoCheck,
   };
 }
 

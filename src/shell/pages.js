@@ -399,11 +399,15 @@ function settingsRows(cat) {
       break;
     case 'About Glass Frame':
       act('Glass Frame', aboutText, () => {});
-      act(updateState.status === 'ready' ? `Restart to update to ${updateState.version}` : 'Check for updates', updateText(), () => {
-        if (updateState.status === 'ready') return window.host.updateInstall();
-        if (updateState.status === 'unsupported') return toast('Updates work in the installed app (Glass Frame Setup)');
+      at('Updates');
+      act(updateLabel(), updateText(), () => {
+        const s = updateState.status;
+        if (s === 'checking' || s === 'updating' || s === 'downloading') return;
+        if (s === 'available' || s === 'ready') return window.host.updateInstall();
         window.host.updateCheck();
       });
+      if (updateState.status === 'available' && updateState.mode === 'git') act('Check again', '', () => window.host.updateCheck());
+      at('Credits');
       act('Built on Electron and Chromium', 'Open source components', () => {});
       act('Ad blocker filter lists and scriptlets', 'uBlock Origin by Raymond Hill and contributors (GPLv3)', () => {});
       act('Ad blocker lists', 'EasyList, EasyPrivacy (GPLv3 / CC BY-SA 3.0), Peter Lowe\'s list', () => {});
@@ -416,15 +420,27 @@ function settingsRows(cat) {
 }
 /* App updates (main process: 'update-*' in main.js). */
 let updateState = { status: 'idle' };
+// The row's title says what pressing it does; the text under it shows the version and the last result.
+function updateLabel() {
+  const s = updateState, git = s.mode === 'git';
+  if (s.status === 'available') return git ? `Update now (${s.behind} new change${s.behind > 1 ? 's' : ''})` : `Get Glass Frame ${s.version}`;
+  if (s.status === 'ready') return git ? 'Restart to finish updating' : `Restart to update to ${s.version}`;
+  return 'Check for updates';
+}
 function updateText() {
   const s = updateState;
-  return {
-    unsupported: 'Only in the installed app (not when run from source or the portable exe)',
-    idle: 'Checks automatically', checking: 'Checking…', none: 'Glass Frame is up to date',
+  const ver = `Version ${s.current || ''}` + (s.mode === 'git' && s.commit ? ` (${s.branch || ''} ${s.commit})` : '');
+  const when = s.checked ? ` · checked ${new Date(s.checked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+  const msg = {
+    idle: settings.updateAutoCheck ? 'Checks automatically' : 'Press A to check', checking: 'Checking…',
+    none: 'Glass Frame is up to date' + when,
+    available: s.mode === 'git' ? `Latest: ${s.latest || ''}` : 'A new version is on GitHub: press A to open the download page',
+    updating: 'Downloading the update…',
     downloading: `Downloading ${s.version || ''}… ${s.percent || 0}%`,
-    ready: 'Downloaded. Installs when you close Glass Frame, or press A to restart now',
-    error: `Could not check: ${s.error || 'unknown error'}`,
+    ready: s.mode === 'git' ? (s.needsInstall ? 'Updated. Run npm install, then restart' : 'Updated. Press A to restart') : 'Downloaded. Installs when you close Glass Frame, or press A to restart now',
+    error: `Could not update: ${s.error || 'unknown error'}`,
   }[s.status] || '';
+  return `${ver} · ${msg}`;
 }
 function onUpdateState(s) {
   updateState = s;

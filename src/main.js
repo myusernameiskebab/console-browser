@@ -2,7 +2,7 @@
 // One fullscreen window hosts the "shell" UI (src/shell). Web pages live in
 // <webview> tags inside the shell so overlays (cursor, keyboard, tab switcher)
 // can draw on top of them.
-const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen, webContents } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen, webContents, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const adblock = require('./adblock');
@@ -323,6 +323,7 @@ let cfg = {
   perms: { media: 'ask', geolocation: 'ask', notifications: 'block', 'clipboard-read': 'ask', midi: 'block', midiSysex: 'block' },
   sitePermissions: {},
   cookieBlocks: {},   // { site: [other sites whose cookies are blocked there] }, from the site info popup
+  updateAutoCheck: true,
 };
 ipcMain.handle('settings-changed', (_e, c) => {
   const netChanged = ['doh', 'proxyMode', 'proxyServer'].some(k => k in c && c[k] !== cfg[k]);
@@ -633,38 +634,104 @@ ipcMain.handle('ext-open-folder', () => shell.openPath(EXT_DIR));
 ipcMain.handle('copy', (_e, text) => clipboard.writeText(String(text)));
 
 /* ---------------------------------------------------------------- updates
- * Installed copies (the Setup installer) check GitHub Releases (package.json > build.publish)
- * at startup and every 6 hours, download a newer version in the background and install it
- * when the app closes, or right away from Settings > About. Not when running from source
- * (npm start) or the portable exe, which can't replace itself. */
+ * Three ways to update, picked by how Glass Frame was started:
+ * - installer: installed copies (Setup) use electron-updater with GitHub Releases (package.json > build.publish),
+ *   download a newer version in the background and install it when the app closes, or right away from Settings.
+ * - git: running from source in a git checkout (npm start). Fetches origin/main and counts new commits;
+ *   "Update now" does a fast-forward pull, then a restart applies it.
+ * - release: portable exe or Linux. Asks the GitHub API for the latest release and links to it
+ *   (fails with a clear message while the repository is private).
+ * Settings > About > "Check for updates when Glass Frame starts" turns the automatic checks off. */
+const { execFile } = require('child_process');
+const APP_DIR = path.join(__dirname, '..');
 const CAN_UPDATE = app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR;
-let upd = { status: CAN_UPDATE ? 'idle' : 'unsupported' };   // idle | checking | none | downloading | ready | error | unsupported
+const UPD_MODE = CAN_UPDATE ? 'installer' : (!app.isPackaged && fs.existsSync(path.join(APP_DIR, '.git'))) ? 'git' : 'release';
+// status: idle | checking | none | available | downloading | updating | ready | error
+const APP_VERSION = require(path.join(APP_DIR, 'package.json')).version;   // app.getVersion() is Electron's when started oddly
+let upd = { status: 'idle', mode: UPD_MODE, current: APP_VERSION };
 const updater = () => require('electron-updater').autoUpdater;
 function setUpd(s) {
   upd = Object.assign({}, upd, s);
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('update-status', upd);
 }
-function checkForUpdates() { if (CAN_UPDATE && !['downloading', 'ready'].includes(upd.status)) updater().checkForUpdates().catch(() => {}); }
+const toastAll = msg => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('toast', msg); };
+const errText = e => String((e && e.message) || e).trim().split('\n').pop().slice(0, 160);
+// GIT_TERMINAL_PROMPT=0: never hang on a password prompt; a missing login becomes an error message instead.
+const git = (...args) => new Promise((res, rej) => execFile('git', args, { cwd: APP_DIR, windowsHide: true, timeout: 60e3, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) },
+  (e, out, err) => e ? rej(new Error((err || '').trim() || e.message)) : res(out.trim())));
+const newer = (a, b) => { const p = v => String(v).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const gitHead = async () => setUpd({ branch: await git('rev-parse', '--abbrev-ref', 'HEAD'), commit: await git('rev-parse', '--short', 'HEAD') });
+
+async function gitCheck(auto) {
+  setUpd({ status: 'checking', error: '' });
+  try {
+    await gitHead();
+    await git('fetch', '--quiet', 'origin', 'main');
+    const behind = +(await git('rev-list', '--count', 'HEAD..origin/main'));
+    if (!behind) return setUpd({ status: 'none', checked: Date.now() });
+    setUpd({ status: 'available', behind, latest: await git('log', '-1', '--format=%s', 'origin/main'), checked: Date.now() });
+    if (auto) toastAll(`Glass Frame: ${behind} new update${behind > 1 ? 's' : ''} on GitHub. Settings → About to install.`);
+  } catch (e) { setUpd({ status: 'error', error: /could not read|Authentication|denied|403|not found/i.test(e.message) ? 'GitHub sign-in needed (git fetch failed)' : errText(e) }); }
+}
+async function gitPull() {
+  try {
+    await gitHead();
+    if (upd.branch !== 'main') return setUpd({ status: 'error', error: `This copy is on branch "${upd.branch}". Switch to main to update from here.` });
+    if (await git('status', '--porcelain', '--untracked-files=no')) return setUpd({ status: 'error', error: 'This copy has local changes. Commit or stash them, then update.' });
+    const before = await git('rev-parse', 'HEAD');
+    setUpd({ status: 'updating', error: '' });
+    await git('pull', '--ff-only', '--quiet', 'origin', 'main');
+    const changed = await git('diff', '--name-only', before, 'HEAD');
+    await gitHead();
+    setUpd({ status: 'ready', needsInstall: /^package(-lock)?\.json$/m.test(changed) });
+  } catch (e) { setUpd({ status: 'error', error: errText(e) }); }
+}
+async function releaseCheck(auto) {
+  setUpd({ status: 'checking', error: '' });
+  try {
+    const r = await net.fetch('https://api.github.com/repos/myusernameiskebab/console-browser/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+    if (r.status === 404) throw new Error('No public release found (the GitHub repository is private or has no releases yet)');
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const j = await r.json();
+    if (!newer(j.tag_name, APP_VERSION)) return setUpd({ status: 'none', checked: Date.now() });
+    setUpd({ status: 'available', version: String(j.tag_name).replace(/^v/, ''), url: j.html_url, checked: Date.now() });
+    if (auto) toastAll(`Glass Frame ${upd.version} is available. Settings → About.`);
+  } catch (e) { setUpd({ status: 'error', error: errText(e) }); }
+}
+function checkForUpdates(auto) {
+  if (['checking', 'downloading', 'updating', 'ready'].includes(upd.status)) return;
+  if (auto && cfg.updateAutoCheck === false) return;
+  if (UPD_MODE === 'git') return gitCheck(auto);
+  if (UPD_MODE === 'release') return releaseCheck(auto);
+  updater().checkForUpdates().catch(e => setUpd({ status: 'error', error: errText(e) }));
+}
 function setupUpdates() {
-  if (!CAN_UPDATE) return;
-  const u = updater();
-  u.autoDownload = true;
-  u.autoInstallOnAppQuit = true;
-  u.on('checking-for-update', () => setUpd({ status: 'checking', error: '' }));
-  u.on('update-not-available', () => setUpd({ status: 'none', checked: Date.now() }));
-  u.on('update-available', i => setUpd({ status: 'downloading', version: i.version, percent: 0 }));
-  u.on('download-progress', p => setUpd({ percent: Math.round(p.percent) }));
-  u.on('update-downloaded', i => {
-    setUpd({ status: 'ready', version: i.version });
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('toast', `Glass Frame ${i.version} is ready. It installs when you close the app (or Settings → About).`);
-  });
-  u.on('error', e => setUpd({ status: 'error', error: String((e && e.message) || e).split('\n')[0].slice(0, 160) }));
-  setTimeout(checkForUpdates, 10e3);
-  setInterval(checkForUpdates, 6 * 3600e3);
+  if (UPD_MODE === 'git') gitHead().catch(() => {});
+  if (UPD_MODE === 'installer') {
+    const u = updater();
+    u.autoDownload = true;
+    u.autoInstallOnAppQuit = true;
+    u.on('checking-for-update', () => setUpd({ status: 'checking', error: '' }));
+    u.on('update-not-available', () => setUpd({ status: 'none', checked: Date.now() }));
+    u.on('update-available', i => setUpd({ status: 'downloading', version: i.version, percent: 0 }));
+    u.on('download-progress', p => setUpd({ percent: Math.round(p.percent) }));
+    u.on('update-downloaded', i => {
+      setUpd({ status: 'ready', version: i.version });
+      toastAll(`Glass Frame ${i.version} is ready. It installs when you close the app (or Settings → About).`);
+    });
+    u.on('error', e => setUpd({ status: 'error', error: errText(e) }));
+  }
+  setTimeout(() => checkForUpdates(true), 10e3);   // by then the shell has sent its settings (cfg.updateAutoCheck)
+  setInterval(() => checkForUpdates(true), 6 * 3600e3);
 }
 ipcMain.handle('update-state', () => upd);
-ipcMain.handle('update-check', () => { checkForUpdates(); return upd; });
-ipcMain.handle('update-install', () => { if (upd.status === 'ready') updater().quitAndInstall(); });
+ipcMain.handle('update-check', () => { checkForUpdates(false); return upd; });
+ipcMain.handle('update-install', () => {
+  if (UPD_MODE === 'installer' && upd.status === 'ready') return updater().quitAndInstall();
+  if (UPD_MODE === 'git' && upd.status === 'available') return gitPull();
+  if (UPD_MODE === 'git' && upd.status === 'ready') { app.relaunch(); app.exit(0); }
+  if (UPD_MODE === 'release' && upd.url) return shell.openExternal(upd.url);
+});
 
 app.whenReady().then(async () => {
   setupBrowserSession();
