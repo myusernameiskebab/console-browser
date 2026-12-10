@@ -237,8 +237,8 @@ const actions = {
   welcome() { openGuide(); },
   sidebar() { setSetting('tabLayout', settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical'); render(); },
   address() { openOsk('address', isWeb() ? activeTab().url : ''); },
-  menu() { openOverlay('menu'); },
-  hub() { renderHub(); openOverlay('hub'); },
+  menu() { openSideMenu('menu'); },
+  hub() { renderHub(); openSideMenu('hub'); },
   newtab() { closeOverlay(); newTab(newTabTarget()); },
   closetab() { closeOverlay(); closeTab(state.active); },
   fav() { closeOverlay(); openBookmarkAdd(); },
@@ -313,6 +313,35 @@ function openOverlay(name) {
   setFocus(null);
   focusDefault();
   render();
+}
+/* The "..." menu and the favorites hub adapt to the input that opened them:
+ * mouse -> a compact dropdown under its toolbar button (small rows, shortcut hints, dividers);
+ * controller / keyboard -> the big console list with the white focus box. */
+function openSideMenu(name) {
+  if (state.overlay === name) return closeOverlay();
+  const ov = $(`#${name}-overlay`), panel = $('.panel', ov);
+  const compact = lastInput === 'mouse';
+  ov.classList.toggle('compact', compact);
+  panel.style.top = panel.style.right = '';
+  if (compact) {
+    const btn = $(`#toolbar [data-action="${name}"]`);
+    const r = btn && btn.getBoundingClientRect();
+    if (r && r.width) {
+      panel.style.top = `${Math.round(r.bottom + 4)}px`;
+      panel.style.right = `${Math.max(6, Math.round(window.innerWidth - r.right))}px`;
+    }
+  }
+  openOverlay(name);
+  if (compact) setFocus(null);   // no preselected row: the mouse hover highlights instead
+}
+// The controller was picked up while a mouse-style menu is open: switch it to the console list.
+function sideMenuToController() {
+  const ov = state.overlay && $(`#${state.overlay}-overlay.compact`);
+  if (!ov) return;
+  ov.classList.remove('compact');
+  const panel = $('.panel', ov);
+  panel.style.top = panel.style.right = '';
+  if (!focused) focusDefault();
 }
 function closeOverlay() {
   if (!state.overlay) return;
@@ -1017,6 +1046,7 @@ function showPointerIn(tab) {
   if (key && tab.view) key.then(k => k && tab.view.removeInsertedCSS(k).catch(() => {}));
 }
 function controllerUsed() {
+  sideMenuToController();
   if (state.mouse) { state.mouse = false; $('#cursor').hidden = !cursorMode(); }
   if (padActive) return;
   padActive = true;
@@ -1077,8 +1107,9 @@ window.addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); return; }   // toggled in the main process (works inside pages too)
   if (e.ctrlKey && !e.altKey) {
     const k = e.key.toLowerCase();
-    const map = { h: 'history', j: 'downloads', ',': 'settings', t: 'newtab', w: 'closetab', l: 'address', r: 'reload' };
-    if (map[k]) { e.preventDefault(); return actions[map[k]](); }
+    if (k === 'q' && e.shiftKey) { e.preventDefault(); return actions.quit(); }
+    const map = { h: 'history', j: 'downloads', ',': 'settings', t: 'newtab', w: 'closetab', l: 'address', r: 'reload', d: 'fav' };
+    if (map[k] && !e.shiftKey) { e.preventDefault(); return actions[map[k]](); }
   }
   if (e.key === 'F5') { e.preventDefault(); return actions.reload(); }
   if (state.overlay === 'osk' && e.key.length === 1 && !e.ctrlKey && !e.altKey) { e.preventDefault(); oskInsert(e.key); refreshOsk(); if (state.osk.target === 'page') pageEdit('set', state.osk.text); return; }
