@@ -17,8 +17,12 @@ const DEFAULT_FAVORITES = [
 ];
 const TILE_COLORS = ['#c4302b', '#3366cc', '#24292f', '#6441a5', '#ff4500', '#de5833', '#107c10', '#0f9d58', '#8a2be2', '#00838f'];
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const PAGE_TITLES = { start: 'Start', welcome: 'Welcome', settings: 'Settings', history: 'History', downloads: 'Downloads' };
-const PAGE_ICONS = { start: '', welcome: '?', settings: '⚙', history: '↺', downloads: '↓' };
+const PAGE_TITLES = { start: 'Start', welcome: 'Welcome', settings: 'Settings', history: 'History', downloads: 'Downloads', bookmarks: 'Bookmarks' };
+const PAGE_ICONS = { start: '', welcome: '?', settings: '⚙', history: '↺', downloads: '↓', bookmarks: '★' };
+// Ctrl+N opens a "fresh" window (just a new tab); Ctrl+Shift+N a private one (nothing saved).
+const URLQ = new URLSearchParams(location.search);
+const PRIVATE = URLQ.get('private') === '1';
+const FRESH = PRIVATE || URLQ.get('fresh') === '1';
 const isInternal = page => Object.prototype.hasOwnProperty.call(PAGE_TITLES, page);
 // Cursor speed presets: multiplier on the stick response curve.
 const CURSOR_SPEEDS = { slow: 0.35, medium: 0.6, fast: 1, advanced: 0.6 };
@@ -157,7 +161,7 @@ function newTab(target = 'start', activate = true) {
 function ensureView(tab) {
   if (tab.view) return tab.view;
   const v = document.createElement('webview');
-  v.setAttribute('partition', 'persist:browser');
+  v.setAttribute('partition', PRIVATE ? 'private' : 'persist:browser');
   v.setAttribute('allowpopups', '');
   if (settings.openPdf) v.setAttribute('plugins', '');
   v.classList.add('hidden');
@@ -169,7 +173,8 @@ function ensureView(tab) {
   v.addEventListener('did-start-navigation', e => { if (e.isMainFrame && !e.isInPlace) tab.favicon = null; });
   v.addEventListener('page-title-updated', e => { tab.title = e.title; updateHistoryTitle(v.getURL(), e.title); render(); });
   v.addEventListener('did-start-loading', () => { tab.loading = true; render(); });
-  v.addEventListener('did-stop-loading', () => { tab.loading = false; render(); });
+  // A link that turned out to be a download leaves the page as it was: show its real address again.
+  v.addEventListener('did-stop-loading', () => { tab.loading = false; const u = v.getURL(); if (u && u !== tab.url && tab.page === 'web') { tab.url = u; persistTabs(); } render(); });
   v.addEventListener('enter-html-full-screen', () => { tab.videoFs = true; liftCursor(); });
   v.addEventListener('leave-html-full-screen', () => { tab.videoFs = false; liftCursor(); });
   v.addEventListener('dom-ready', () => {
@@ -209,9 +214,15 @@ function switchTab(i) {
   render();
 }
 
+// Recently closed tabs, for Ctrl+Shift+T.
+const closedTabs = [];
 function closeTab(i) {
   if (state.tabs.length === 1 && lastTabGuard()) return;
   const [tab] = state.tabs.splice(i, 1);
+  if (tab && (isWeb(tab) ? tab.url : tab.page !== 'start')) {
+    closedTabs.push({ target: isWeb(tab) ? tab.url : tab.page, index: i });
+    if (closedTabs.length > 25) closedTabs.shift();
+  }
   if (tab.view) tab.view.remove();
   if (!state.tabs.length) newTab('start', false);
   if (state.active >= state.tabs.length) state.active = state.tabs.length - 1;
@@ -221,6 +232,7 @@ function closeTab(i) {
 }
 
 function persistTabs() {
+  if (FRESH) return;   // only the first window's tabs are restored next time
   save('session', { active: state.active, tabs: state.tabs.map(t => (t.page === 'web' ? t.url : t.page)) });
 }
 
@@ -508,7 +520,7 @@ function layerRoots() {
   if (state.overlay) return [$(`[data-layer="${state.overlay}"]`)];
   const t = activeTab();
   if (isInternal(t.page)) return [$('#chrome'), $(`#${t.page}-page`)];
-  return [$('#chrome')];
+  return [$('#chrome'), $('#findbar')];
 }
 function navItems() {
   return layerRoots().flatMap(r => $$('[data-nav]', r)).filter(el => !el.disabled && el.offsetParent !== null);
@@ -822,6 +834,7 @@ function shellTargetAt(x, y) {
   return el;
 }
 function updateHover() {
+  showWindowControlHover(cursorMode() && !state.mouse ? windowControlAt(state.cursor.x, state.cursor.y) : null);
   const el = !overPage() && cursorMode() ? shellTargetAt(state.cursor.x, state.cursor.y) : null;
   const nav = el && el.closest('[data-nav]');
   if (nav !== hovered) {
@@ -850,6 +863,13 @@ function moveCursor(dx, dy) {
 }
 // A with the cursor over the browser's own UI: click what is under it.
 function shellClick() {
+  const wc = windowControlAt(state.cursor.x, state.cursor.y);
+  if (wc) {
+    rumble();
+    $('#cursor').classList.add('down');
+    setTimeout(() => $('#cursor').classList.remove('down'), 120);
+    return window.host.windowControl(wc);
+  }
   const el = shellTargetAt(state.cursor.x, state.cursor.y);
   if (!el) return;
   rumble();
@@ -1105,13 +1125,9 @@ window.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('#entry-overlay')) return entryKey(e);
   if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) lastInput = 'keyboard';
   if (e.key === 'F11') { e.preventDefault(); return; }   // toggled in the main process (works inside pages too)
-  if (e.ctrlKey && !e.altKey) {
-    const k = e.key.toLowerCase();
-    if (k === 'q' && e.shiftKey) { e.preventDefault(); return actions.quit(); }
-    const map = { h: 'history', j: 'downloads', ',': 'settings', t: 'newtab', w: 'closetab', l: 'address', r: 'reload', d: 'fav' };
-    if (map[k] && !e.shiftKey) { e.preventDefault(); return actions[map[k]](); }
-  }
-  if (e.key === 'F5') { e.preventDefault(); return actions.reload(); }
+  // Ctrl+T, Ctrl+W, Ctrl+F... are caught in the main process (so they also work inside pages): see onShortcut.
+  // Typing in a text box of the browser UI (find bar, downloads search): keys stay in the box.
+  if (e.target.matches && e.target.matches('input.text-box')) return textBoxKey(e);
   if (state.overlay === 'osk' && e.key.length === 1 && !e.ctrlKey && !e.altKey) { e.preventDefault(); oskInsert(e.key); refreshOsk(); if (state.osk.target === 'page') pageEdit('set', state.osk.text); return; }
   if (state.overlay === 'osk' && e.key === 'Tab') { e.preventDefault(); return oskKey('{hints}'); }
   if (state.overlay === 'osk' && e.key === 'Backspace') { e.preventDefault(); return oskKey('{bksp}'); }
@@ -1248,12 +1264,12 @@ async function boot() {
   });
   if (await window.host.isKiosk()) $('#menu-fullscreen').remove();
 
-  const session = load('session', null);
+  const session = FRESH ? null : load('session', null);
   // First run: the controller guide pops up over the Start tab.
   let targets = (settings.startup === 'restore' && session && session.tabs && session.tabs.length) ? session.tabs.map(t => t || 'start').filter(t => t !== 'welcome')
     : (settings.startup === 'page' && settings.startupUrl) ? [settings.startupUrl] : [newTabTarget()];
   if (settings.showWelcome) { localStorage.removeItem('welcomeSeen'); setSetting('showWelcome', false); }
-  const firstRun = !localStorage.getItem('welcomeSeen');
+  const firstRun = !FRESH && !localStorage.getItem('welcomeSeen');
   if (firstRun) localStorage.setItem('welcomeSeen', '1');
   if (!targets.length) targets = [newTabTarget()];
   targets.forEach(u => newTab(u, false));

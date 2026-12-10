@@ -160,6 +160,9 @@ npm run dist:win     # NSIS installer + portable .exe  (run on Windows)
   draw on top of them.
 - `test/smoke.js` – drives the real app headlessly and writes screenshots:
   `npx electron test/smoke.js --windowed` (serve `test/` on port 8765 first).
+- `test/shortcuts.js` – presses every Chrome keyboard shortcut as real key events (focus in the
+  browser UI, then inside a web page), checks the window buttons for the controller cursor and the
+  download bubble, with a throwaway profile: `npx electron test/shortcuts.js`.
 
 ## Known gaps (prototype)
 

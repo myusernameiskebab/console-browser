@@ -31,4 +31,10 @@ contextBridge.exposeInMainWorld('host', {
   openCertificates: () => ipcRenderer.invoke('open-certificates'),
   cacheSize: () => ipcRenderer.invoke('cache-size'),
   trackerCount: () => ipcRenderer.invoke('tracker-count'),
+  onShortcut: (cb) => ipcRenderer.on('shortcut', (_e, act) => cb(act)),
+  onWindowState: (cb) => ipcRenderer.on('window-state', (_e, s) => cb(s)),
+  windowControl: (what) => ipcRenderer.invoke('window-control', what),
+  closeWindow: () => ipcRenderer.invoke('close-window'),
+  newWindow: (priv) => ipcRenderer.invoke('new-window', priv),
+  taskMetrics: (ids) => ipcRenderer.invoke('task-metrics', ids),
 });

@@ -7,7 +7,7 @@ const HISTORY_MAX = 5000;
 let historyItems = load('history', []);   // newest first: { url, title, t }
 
 function addHistory(url, title) {
-  if (!/^https?:/.test(url) || settings.historyMode === 'never') return;
+  if (PRIVATE || !/^https?:/.test(url) || settings.historyMode === 'never') return;
   const top = historyItems[0];
   if (top && top.url === url && Date.now() - top.t < 30 * 60 * 1000) { top.t = Date.now(); if (title) top.title = title; }
   else historyItems.unshift({ url, title: title || hostOf(url), t: Date.now() });
@@ -54,51 +54,114 @@ function renderHistoryPage() {
   }
 }
 
-/* ================================================================ downloads */
-let downloads = load('downloads', []);   // { id, filename, url, path, state, received, total, t }
-function saveDownloads() { save('downloads', downloads.slice(0, 200)); }
+/* ================================================================ downloads
+ * Download history page (search, Clear all, cards grouped by day) and the small
+ * download bubble under the toolbar's download button. */
+let downloads = PRIVATE ? [] : load('downloads', []);   // { id, filename, url, path, state, received, total, t }
+const sessionStart = Date.now();
+function saveDownloads() { if (!PRIVATE) save('downloads', downloads.slice(0, 200)); }
+function clearDownloadHistory() { downloads = downloads.filter(d => d.state === 'progressing'); saveDownloads(); if (activeTab().page === 'downloads') renderDownloadsPage(); renderDlButton(); }
 function fmtBytes(n) {
   if (!n) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB'];
   let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
+function dlStatus(d) {
+  if (d.state === 'completed') return `${fmtBytes(d.total || d.received)} • Done`;
+  if (d.state === 'progressing') return `${fmtBytes(d.received)} of ${d.total ? fmtBytes(d.total) : '?'}${d.paused ? ' • Paused' : ''}`;
+  return d.state === 'cancelled' ? 'Cancelled' : 'Failed';
+}
 function onDownloadUpdate(d) {
   const i = downloads.findIndex(x => x.id === d.id);
   const isNew = i < 0;
   if (isNew) downloads.unshift(d); else downloads[i] = Object.assign(downloads[i], d);
-  if (isNew) toast(`Downloading ${d.filename}`);
-  if (d.state === 'completed') toast(`Downloaded ${d.filename}`);
-  if (d.state === 'interrupted') toast(`Download failed: ${d.filename}`);
   if (d.state !== 'progressing' || isNew) saveDownloads();
   if (activeTab().page === 'downloads') renderDownloadsPage(true);
+  renderDlButton();
+  if (isNew) peekDlBubble();
+  else if (dlPeeking()) { renderDlBubble(); if (d.state !== 'progressing') hideDlBubbleSoon(5000); }
 }
+
+// File-type icon: a page with a coloured badge (PDF, ZIP, EXE...).
+const FILE_COLORS = [
+  [/^pdf$/, '#1e8e6e'], [/^(zip|rar|7z|tar|gz|xz|bz2|tgz)$/, '#c98a12'], [/^(exe|msi|appimage|deb|rpm|dmg|apk)$/, '#5468c4'],
+  [/^(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/, '#9b4dca'], [/^(mp4|mkv|webm|mov|avi)$/, '#d2453a'], [/^(mp3|wav|flac|ogg|m4a)$/, '#e07b24'],
+  [/^(docx?|odt|rtf|txt|md)$/, '#2b6cd4'], [/^(xlsx?|ods|csv)$/, '#21894f'], [/^(pptx?|odp)$/, '#d24726'],
+];
+function fileIcon(name, big) {
+  const ext = ((/\.([a-z0-9]{1,8})$/i.exec(name || '') || [])[1] || '').toLowerCase();
+  const color = (FILE_COLORS.find(([re]) => re.test(ext)) || [0, '#5f6b7a'])[1];
+  const label = ext.slice(0, 4).toUpperCase() || 'FILE';
+  const span = document.createElement('span');
+  span.className = 'ficon' + (big ? ' big' : '');
+  span.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l7 7v17a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="#f1f3f4"/><path d="M19 3v5a2 2 0 0 0 2 2h5" fill="#c7cbd1"/><rect x="3" y="16" width="${Math.max(18, 6 + label.length * 5.2)}" height="10" rx="2" fill="${color}"/><text x="${3 + Math.max(18, 6 + label.length * 5.2) / 2}" y="23.6" text-anchor="middle" font-size="7.4" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">${label}</text></svg>`;
+  return span;
+}
+const ICONS = {
+  link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+};
+
+let dlFilter = '';
+function dlButton(d, kind, html, title) {
+  const b = document.createElement('button');
+  b.dataset.nav = ''; b.dataset.dl = d.id; b.dataset.kind = kind;
+  if (html) b.innerHTML = html;
+  if (title) b.title = title;
+  b._x = () => activateDownload({ dataset: { dl: String(d.id), kind: 'remove' } });
+  return b;
+}
+function dateHeading(t) { return new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }); }
 function renderDownloadsPage(keepFocus) {
   const list = $('#downloads-list');
   const focusedId = keepFocus && focused && focused.dataset.dl;
   const focusedKind = keepFocus && focused && focused.dataset.kind;
+  const search = $('#dl-search');
+  if (search && document.activeElement !== search) search.value = dlFilter;
   list.innerHTML = '';
-  if (!downloads.length) { list.innerHTML = '<p class="empty">No downloads yet.</p>'; return; }
-  for (const d of downloads) {
-    const row = document.createElement('div');
-    row.className = 'dl';
-    const main = document.createElement('button');
-    main.className = 'row'; main.dataset.nav = ''; main.dataset.dl = d.id; main.dataset.kind = 'main';
-    const pct = d.total ? Math.round((d.received / d.total) * 100) : 0;
-    const status = d.state === 'completed' ? `${fmtBytes(d.total || d.received)} · Done`
-      : d.state === 'progressing' ? `${fmtBytes(d.received)} of ${d.total ? fmtBytes(d.total) : '?'}${d.paused ? ' · Paused' : ''}`
-      : d.state === 'cancelled' ? 'Cancelled' : 'Failed';
-    main.innerHTML = '<span class="main"><span class="t"></span><span class="u"></span></span><span class="bar"><span></span></span>';
-    main.querySelector('.t').textContent = d.filename;
-    main.querySelector('.u').textContent = `${status} · ${hostOf(d.url)}`;
-    main.querySelector('.bar span').style.width = (d.state === 'completed' ? 100 : pct) + '%';
-    main.querySelector('.bar').hidden = d.state !== 'progressing';
-    row.appendChild(main);
-    const side = document.createElement('button');
-    side.className = 'side'; side.dataset.nav = ''; side.dataset.dl = d.id; side.dataset.kind = 'side';
-    side.textContent = d.state === 'completed' ? 'Show in folder' : d.state === 'progressing' ? 'Cancel' : 'Remove';
-    row.appendChild(side);
-    list.appendChild(row);
+  const f = dlFilter.toLowerCase();
+  const items = downloads.filter(d => !f || (d.filename || '').toLowerCase().includes(f) || (d.url || '').toLowerCase().includes(f));
+  if (!items.length) { list.innerHTML = `<p class="empty">${f ? 'No downloads match your search' : 'Files you download appear here'}</p>`; return; }
+  let day = '';
+  for (const d of items) {
+    const label = dateHeading(d.t || Date.now());
+    if (label !== day) { day = label; const h = document.createElement('h3'); h.className = 'dl-day'; h.textContent = label; list.appendChild(h); }
+    const card = document.createElement('div');
+    card.className = 'dlcard ' + d.state + (d.paused ? ' paused' : '');
+    card.appendChild(fileIcon(d.filename, true));
+    const main = document.createElement('div'); main.className = 'dlc-main';
+    const name = dlButton(d, 'open'); name.className = 'dlc-name';
+    name.textContent = d.filename;
+    name.title = d.state === 'completed' ? 'Open file' : '';
+    main.appendChild(name);
+    if (d.state !== 'completed') {
+      const sub = document.createElement('div'); sub.className = 'dlc-sub';
+      sub.textContent = dlStatus(d);
+      main.appendChild(sub);
+    }
+    if (d.state === 'progressing') {
+      const bar = document.createElement('div'); bar.className = 'dlc-bar';
+      bar.innerHTML = '<span></span>';
+      bar.firstChild.style.width = (d.total ? Math.round((d.received / d.total) * 100) : 0) + '%';
+      main.appendChild(bar);
+    }
+    const acts = document.createElement('div'); acts.className = 'dlc-acts';
+    if (d.state === 'progressing') {
+      const p = dlButton(d, 'pause'); p.className = 'dlc-text'; p.textContent = d.paused ? 'Resume' : 'Pause'; acts.appendChild(p);
+      const c = dlButton(d, 'cancel'); c.className = 'dlc-text'; c.textContent = 'Cancel'; acts.appendChild(c);
+    } else if (d.state !== 'completed') {
+      const r = dlButton(d, 'retry'); r.className = 'dlc-text'; r.textContent = 'Retry'; acts.appendChild(r);
+    }
+    main.appendChild(acts);
+    card.appendChild(main);
+    const icons = document.createElement('div'); icons.className = 'dlc-icons';
+    const copy = dlButton(d, 'copy', ICONS.link, 'Copy download link'); copy.className = 'ib'; icons.appendChild(copy);
+    if (d.state === 'completed') { const fo = dlButton(d, 'folder', ICONS.folder, 'Show in folder'); fo.className = 'ib'; icons.appendChild(fo); }
+    const rm = dlButton(d, 'remove', ICONS.close, 'Remove from list'); rm.className = 'ib'; icons.appendChild(rm);
+    card.appendChild(icons);
+    list.appendChild(card);
   }
   if (focusedId) {
     const el = $(`#downloads-list [data-dl="${focusedId}"][data-kind="${focusedKind}"]`);
@@ -108,15 +171,133 @@ function renderDownloadsPage(keepFocus) {
 function activateDownload(el) {
   const d = downloads.find(x => String(x.id) === el.dataset.dl);
   if (!d) return;
-  if (el.dataset.kind === 'main') {
-    if (d.state === 'completed') return window.host.downloadOpen(d.path).then(err => err && toast(err));
-    if (d.state === 'progressing') return window.host.downloadPause(d.id);   // toggles pause/resume
-    return newTab(d.url);   // retry
+  switch (el.dataset.kind) {
+    case 'open':
+      if (d.state === 'completed') return window.host.downloadOpen(d.path).then(err => err && toast(err));
+      if (d.state === 'progressing') return window.host.downloadPause(d.id);
+      return newTab(d.url);
+    case 'pause': return window.host.downloadPause(d.id);   // toggles pause / resume
+    case 'cancel': return window.host.downloadCancel(d.id);
+    case 'retry': return newTab(d.url);
+    case 'copy': window.host.copy(d.url); return toast('Link copied');
+    case 'folder': return window.host.downloadShow(d.path);
+    case 'remove':
+      if (d.state === 'progressing') window.host.downloadCancel(d.id);
+      downloads = downloads.filter(x => x !== d); saveDownloads();
+      if (activeTab().page === 'downloads') { renderDownloadsPage(); setFocus(null); focusDefault(); }
+      if (dlPeeking() || state.overlay === 'dlbubble') renderDlBubble();
+      renderDlButton();
   }
-  if (d.state === 'completed') return window.host.downloadShow(d.path);
-  if (d.state === 'progressing') return window.host.downloadCancel(d.id);
-  downloads = downloads.filter(x => x !== d); saveDownloads(); renderDownloadsPage();
 }
+
+/* ---- toolbar download button + bubble ---- */
+function recentDownloads() {
+  const recent = downloads.filter(d => (d.t || 0) >= sessionStart || d.state === 'progressing');
+  return (recent.length ? recent : downloads.filter(d => Date.now() - (d.t || 0) < 24 * 3600e3)).slice(0, 6);
+}
+function renderDlButton() {
+  const btn = $('#dl-btn');
+  if (!btn) return;
+  const active = downloads.filter(d => d.state === 'progressing');
+  btn.hidden = !recentDownloads().length;
+  const got = active.reduce((a, d) => a + (d.received || 0), 0), total = active.reduce((a, d) => a + (d.total || 0), 0);
+  btn.classList.toggle('busy', active.length > 0);
+  btn.classList.toggle('open', state.overlay === 'dlbubble' || dlPeeking());
+  btn.style.setProperty('--p', active.length ? (total ? got / total : 0.08) : 0);
+}
+function renderDlBubble() {
+  const panel = $('#dlbubble-list');
+  panel.innerHTML = '';
+  const items = recentDownloads();
+  if (!items.length) panel.innerHTML = '<p class="empty">No recent downloads</p>';
+  for (const d of items) {
+    const row = document.createElement('div');
+    row.className = 'dlb-row ' + d.state;
+    const main = dlButton(d, 'open'); main.className = 'dlb-main';
+    main.appendChild(fileIcon(d.filename));
+    const txt = document.createElement('span'); txt.className = 'dlb-txt';
+    txt.innerHTML = '<span class="t"></span><span class="s"></span>';
+    txt.querySelector('.t').textContent = d.filename;
+    txt.querySelector('.s').textContent = dlStatus(d);
+    main.appendChild(txt);
+    main._run = () => { activateDownload(main); if (d.state === 'completed') closeDlBubble(); };
+    row.appendChild(main);
+    if (d.state === 'progressing') {
+      const bar = document.createElement('div'); bar.className = 'dlc-bar';
+      bar.innerHTML = '<span></span>';
+      bar.firstChild.style.width = (d.total ? Math.round((d.received / d.total) * 100) : 0) + '%';
+      txt.appendChild(bar);
+    }
+    if (d.state === 'completed') { const fo = dlButton(d, 'folder', ICONS.folder, 'Show in folder'); fo.className = 'ib'; row.appendChild(fo); }
+    panel.appendChild(row);
+  }
+  const all = document.createElement('button');
+  all.className = 'dlb-all'; all.dataset.nav = ''; all.textContent = 'Full download history';
+  all._run = () => { closeDlBubble(); actions.downloads(); };
+  panel.appendChild(all);
+}
+function placeDlBubble() {
+  const btn = $('#dl-btn'), panel = $('#dlbubble-panel');
+  const r = btn && !btn.hidden ? btn.getBoundingClientRect() : null;
+  panel.style.top = `${Math.round(r && r.width ? r.bottom + 4 : 96)}px`;
+  panel.style.right = `${Math.max(6, Math.round(r && r.width ? innerWidth - r.right : 8))}px`;
+}
+// Shown on its own when a download starts, without taking the controller's focus.
+let dlHideTimer = null;
+function dlPeeking() { const ov = $('#dlbubble-overlay'); return ov && !ov.hidden && ov.classList.contains('peek'); }
+function peekDlBubble() {
+  if (state.overlay) { renderDlButton(); return toast(`Downloading ${downloads[0].filename}`); }
+  renderDlButton();
+  renderDlBubble();
+  const ov = $('#dlbubble-overlay');
+  ov.classList.add('peek');
+  ov.hidden = false;
+  placeDlBubble();
+  renderDlButton();
+  hideDlBubbleSoon(8000);
+}
+function hideDlBubbleSoon(ms) {
+  clearTimeout(dlHideTimer);
+  dlHideTimer = setTimeout(() => { if (dlPeeking() && !$('#dlbubble-panel').matches(':hover')) closeDlBubble(); else if (dlPeeking()) hideDlBubbleSoon(2000); }, ms);
+}
+function closeDlBubble() {
+  clearTimeout(dlHideTimer);
+  const ov = $('#dlbubble-overlay');
+  if (state.overlay === 'dlbubble') closeOverlay();
+  ov.classList.remove('peek');
+  ov.hidden = true;
+  renderDlButton();
+}
+document.addEventListener('mousedown', e => { if (dlPeeking() && !e.target.closest('#dlbubble-panel, #dl-btn')) closeDlBubble(); }, true);
+Object.assign(actions, {
+  dlbubble() {
+    if (state.overlay === 'dlbubble' || dlPeeking()) return closeDlBubble();
+    $('#dlbubble-overlay').classList.remove('peek');
+    renderDlBubble();
+    openOverlay('dlbubble');
+    placeDlBubble();
+    if (lastInput === 'mouse') setFocus(null);
+    renderDlButton();
+  },
+  dlclearall() { clearDownloadHistory(); setFocus(null); focusDefault(); toast('Download history cleared'); },
+  dlsearch() {
+    if (lastInput === 'pad') return openPrompt('Search download history', dlFilter, text => { dlFilter = text; renderDownloadsPage(); });
+    const s = $('#dl-search'); if (document.activeElement !== s) { s.focus(); s.select(); }
+  },
+});
+window.addEventListener('DOMContentLoaded', () => {
+  const s = $('#dl-search');
+  s.addEventListener('input', () => { dlFilter = s.value; renderDownloadsPage(); });
+  renderDlButton();
+});
+window.addEventListener('storage', e => {
+  if (e.key !== 'downloads' || PRIVATE) return;
+  const mine = downloads.filter(d => d.state === 'progressing');
+  downloads = load('downloads', []);
+  mine.forEach(d => { if (!downloads.some(x => x.id === d.id)) downloads.unshift(d); });
+  if (activeTab().page === 'downloads') renderDownloadsPage(true);
+  renderDlButton();
+});
 
 /* ================================================================ settings page
  * Edge-style: a sidebar of categories (plus Search settings) and the selected
@@ -147,7 +328,7 @@ function settingsRows(cat) {
       act('Clear cookies and site data', 'Signs you out of sites', () => window.host.clearData('cookies').then(() => toast('Cookies and site data cleared')));
       act('Clear cached images and files', '', () => window.host.clearData('cache').then(() => toast('Cache cleared')));
       act('Clear everything', 'History, cookies, cache, downloads list', async () => {
-        clearHistory(); downloads = []; saveDownloads();
+        clearHistory(); clearDownloadHistory();
         await window.host.clearData('all'); toast('All browsing data cleared');
       });
       at('HTTPS-Only Mode');
@@ -167,7 +348,11 @@ function settingsRows(cat) {
       break;
     case 'Tabs and browsing':
       at('Keyboard shortcuts');
-      for (const [k, v] of [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+L / F6', 'Address bar'], ['Ctrl+H / Ctrl+J', 'History / Downloads'], ['Ctrl+,', 'Settings'], ['F11', 'Full screen'], ['[ and ]', 'Previous / next tab']]) act(k, v, () => {});
+      for (const [k, v] of [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+Shift+T', 'Reopen last closed tab'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous tab'],
+        ['Ctrl+1 … Ctrl+8 / Ctrl+9', 'Go to tab 1–8 / last tab'], ['Ctrl+N / Ctrl+Shift+N', 'New window / new private window'], ['Ctrl+L / F6', 'Address bar'],
+        ['Alt+← / Alt+→', 'Back / forward'], ['Ctrl+F', 'Find on page'], ['Ctrl+D', 'Bookmark this page'], ['Ctrl++ / Ctrl+- / Ctrl+0', 'Zoom in / out / reset (also Ctrl+mouse wheel)'],
+        ['Ctrl+H / Ctrl+J', 'History / Downloads'], ['Ctrl+Shift+O', 'Bookmarks manager'], ['Ctrl+Shift+B', 'Show / hide bookmarks bar'], ['Ctrl+Shift+Delete', 'Clear browsing data'],
+        ['Shift+Esc', 'Task manager'], ['F12 / Ctrl+Shift+J', 'Developer tools'], ['Ctrl+R / F5', 'Reload'], ['Ctrl+,', 'Settings'], ['F11', 'Full screen'], ['[ and ]', 'Previous / next tab (browser UI)']]) act(k, v, () => {});
       break;
     case 'Share, copy and paste':
       act('Copy the address of the current tab', '', () => copyPageAddress());
@@ -344,4 +529,4 @@ window.addEventListener('DOMContentLoaded', applyAppearance);
 window.host.onDownload(onDownloadUpdate);
 window.host.onPermissionRequest(onPermissionRequest);
 window.host.settingsChanged(mainSettings());
-window.addEventListener('beforeunload', () => { save('history', settings.historyMode === 'remember' ? historyItems : []); });
+window.addEventListener('beforeunload', () => { if (!PRIVATE) save('history', settings.historyMode === 'remember' ? historyItems : []); });

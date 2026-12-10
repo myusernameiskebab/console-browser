@@ -2,7 +2,7 @@
 // One fullscreen window hosts the "shell" UI (src/shell). Web pages live in
 // <webview> tags inside the shell so overlays (cursor, keyboard, tab switcher)
 // can draw on top of them.
-const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -16,10 +16,9 @@ const SCREENSHOT = (args.find(a => a.startsWith('--screenshot=')) || '').split('
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
-let win;
-// Full screen the user chose (View button / F11 / startup). A page's video going
-// full screen must not change it: the video fills the app window instead.
-let appFullscreen = false;
+// Each window remembers the full screen the user chose (win.appFullscreen: View
+// button / F11 / startup). A page's video going full screen must not change it:
+// the video fills the app window instead.
 
 /* ---------------------------------------------------------------- hardware acceleration
  * Read before 'ready' (it can't change while running). Auto = on, unless the GPU
@@ -80,12 +79,31 @@ async function loadExtensions() {
   return extStatus;
 }
 
-function createWindow() {
-  win = new BrowserWindow({
+/* ---------------------------------------------------------------- windows
+ * The first window restores the last session. Ctrl+N opens another normal
+ * window (starts with a new tab), Ctrl+Shift+N a private one: in-memory
+ * partition, no history, nothing saved. */
+const PRIVATE_PARTITION = 'private';
+const privateSetup = new Set();
+// The shell window that owns some webContents (the shell itself or one of its <webview>s).
+function shellOf(contents) {
+  if (!contents || contents.isDestroyed()) return null;
+  const host = contents.getType() === 'webview' ? contents.hostWebContents : contents;
+  const w = host && BrowserWindow.fromWebContents(host);
+  return w && !w.isDestroyed() ? w : null;
+}
+function sendTo(contents, channel, ...a) { const w = shellOf(contents); if (w) w.webContents.send(channel, ...a); }
+function senderWin(e) { const w = BrowserWindow.fromWebContents(e.sender); return w && !w.isDestroyed() ? w : null; }
+
+function createWindow(opts = {}) {
+  const first = !BrowserWindow.getAllWindows().length;
+  const startFs = first && !WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false;
+  if (opts.private && !privateSetup.has(PRIVATE_PARTITION)) { privateSetup.add(PRIVATE_PARTITION); setupBrowserSession(session.fromPartition(PRIVATE_PARTITION)); }
+  const win = new BrowserWindow({
     width: 1600,
     height: 900,
     backgroundColor: '#0b0d10',
-    fullscreen: !WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false,
+    fullscreen: startFs,
     kiosk: KIOSK,
     autoHideMenuBar: true,
     // No native frame or title bar: borderless in full screen. In a window, the
@@ -103,21 +121,20 @@ function createWindow() {
     },
   });
   win.removeMenu();
+  win.appFullscreen = startFs;
   win.once('ready-to-show', () => {
-    if (appFullscreen && !KIOSK) win.setFullScreen(true);
+    if (win.appFullscreen && !KIOSK) win.setFullScreen(true);
     win.show();
   });
   // Zoom keys / Ctrl+wheel never zoom the browser's own UI, only pages (the shell handles them).
   win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
-  win.webContents.on('zoom-changed', (_e, dir) => win.webContents.send('zoom-request', dir === 'in' ? 1 : -1));
-  win.webContents.on('before-input-event', (e, input) => {
-    if ((input.control || input.meta) && input.type === 'keyDown' && ['=', '+', '-', '0', 'Add', 'Subtract'].includes(input.key)) {
-      e.preventDefault();
-      win.webContents.send('zoom-request', input.key === '0' ? 0 : (input.key === '-' || input.key === 'Subtract') ? -1 : 1);
-    }
-  });
-  appFullscreen = win.isFullScreen() || (!WINDOWED && !KIOSK && launchPrefs.startFullscreen !== false);
-  win.loadFile(path.join(__dirname, 'shell', 'index.html'));
+  const sendState = () => { if (!win.isDestroyed()) win.webContents.send('window-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() }); };
+  ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore'].forEach(ev => win.on(ev, sendState));
+  win.webContents.on('did-finish-load', sendState);
+  const query = {};
+  if (opts.private) query.private = '1';
+  if (!first) query.fresh = '1';
+  win.loadFile(path.join(__dirname, 'shell', 'index.html'), { query });
 
   // Tell the shell when the real mouse moves, so it can show the OS pointer again
   // (the controller cursor hides it). Polled because moves over web pages never reach the shell.
@@ -129,7 +146,7 @@ function createWindow() {
     lastPt = p;
   }, 120);
 
-  if (SCREENSHOT) {
+  if (SCREENSHOT && first) {
     win.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
         const img = await win.webContents.capturePage();
@@ -138,6 +155,93 @@ function createWindow() {
       }, 4000);
     });
   }
+  return win;
+}
+
+/* ---------------------------------------------------------------- keyboard shortcuts
+ * Chrome's desktop shortcuts. Caught here, before the shell or a web page sees
+ * the key, so they work wherever keyboard focus is. Window shortcuts run here;
+ * the rest go to the shell window as 'shortcut' messages. */
+const MAC = process.platform === 'darwin';
+function shortcutFor(input) {
+  const key = input.key, k = key.length === 1 ? key.toLowerCase() : key;
+  const mod = MAC ? input.meta : input.control;
+  const shift = input.shift, alt = input.alt;
+  if (!mod && !alt) {
+    if (key === 'F12') return 'devtools';
+    if (key === 'F5') return 'reload';
+    if (key === 'F6') return 'address';
+    if (key === 'Escape' && shift) return 'taskmgr';
+    if (key === 'BrowserBack') return 'back';
+    if (key === 'BrowserForward') return 'forward';
+    return null;
+  }
+  if (alt && !mod && !shift) {
+    if (key === 'ArrowLeft') return 'back';
+    if (key === 'ArrowRight') return 'forward';
+    if (k === 'home') return 'start';
+    return null;
+  }
+  if (!mod) return null;
+  if (MAC && alt) {
+    if (key === 'ArrowRight') return 'nexttab';
+    if (key === 'ArrowLeft') return 'prevtab';
+    if (k === 'i' || k === 'j') return 'devtools';
+    return null;
+  }
+  if (alt) return null;
+  if (key === 'Tab') return shift ? 'prevtab' : 'nexttab';
+  if (key === 'PageDown') return 'nexttab';
+  if (key === 'PageUp') return 'prevtab';
+  if (shift) {
+    switch (k) {
+      case 't': return 'reopentab';
+      case 'n': return 'newprivate';
+      case 'o': return 'bookmarks';
+      case 'b': return 'togglebmbar';
+      case 'delete': case 'Delete': case 'backspace': case 'Backspace': return 'cleardata';
+      case 'j': case 'i': case 'c': return 'devtools';
+      case 'q': return 'quit';
+      case 'r': return 'hardreload';
+      case '+': case '=': return 'zoomin';
+      case '_': case '-': return 'zoomout';
+    }
+    return null;
+  }
+  if (/^[1-8]$/.test(k)) return 'tab' + k;
+  if (k === '9') return 'lasttab';
+  switch (k) {
+    case 't': return 'newtab';
+    case 'w': case 'F4': return 'closetab';
+    case 'n': return 'newwindow';
+    case 'l': case 'e': case 'k': return k === 'l' ? 'address' : 'search';
+    case 'f': case 'g': return k === 'f' ? 'find' : 'findnext';
+    case 'd': return 'fav';
+    case 'h': return MAC ? null : 'history';
+    case 'y': return MAC ? 'history' : null;
+    case 'j': return 'downloads';
+    case 'r': return 'reload';
+    case ',': return 'settings';
+    case '[': return MAC ? 'back' : null;
+    case ']': return MAC ? 'forward' : null;
+    case '=': case '+': case 'Add': return 'zoomin';
+    case '-': case 'Subtract': return 'zoomout';
+    case '0': return 'zoomreset';
+  }
+  return null;
+}
+// Kept even when held down: these repeat like in Chrome.
+const REPEATABLE = new Set(['nexttab', 'prevtab', 'zoomin', 'zoomout', 'back', 'forward', 'findnext']);
+function handleShortcut(contents, e, input) {
+  if (input.type !== 'keyDown') return;
+  const act = shortcutFor(input);
+  if (!act) return;
+  e.preventDefault();
+  if (input.isAutoRepeat && !REPEATABLE.has(act)) return;
+  const w = shellOf(contents);
+  if (act === 'newwindow') return createWindow();
+  if (act === 'newprivate') return createWindow({ private: true });
+  if (w) w.webContents.send('shortcut', act);
 }
 
 // Lock down every <webview>: no node, no custom preload, sandboxed.
@@ -145,35 +249,35 @@ app.on('web-contents-created', (_e, contents) => {
   // F11 toggles full screen wherever keyboard focus is (the shell or a web page),
   // handled here before any page or the shell can swallow it.
   contents.on('before-input-event', (e, input) => {
-    if (input.key !== 'F11' || input.control || input.alt || input.meta) return;
+    if (input.key !== 'F11' || input.control || input.alt || input.meta) return handleShortcut(contents, e, input);
     e.preventDefault();
-    if (input.type === 'keyDown' && !input.isAutoRepeat) toggleAppFullscreen();
+    if (input.type === 'keyDown' && !input.isAutoRepeat) toggleAppFullscreen(shellOf(contents));
   });
+  // Ctrl+wheel over a page or the browser UI: the shell zooms the tab (never the browser UI).
+  contents.on('zoom-changed', (_e, dir) => sendTo(contents, 'zoom-request', dir === 'in' ? 1 : -1));
   // Page (video) full screen: Chromium would put the whole window into OS full screen.
   // Keep the window as the user had it; the shell makes the video fill the app instead.
-  contents.on('enter-html-full-screen', () => {
-    setTimeout(() => { if (win && !win.isDestroyed() && !KIOSK && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 0);
-  });
-  contents.on('leave-html-full-screen', () => {
-    setTimeout(() => { if (win && !win.isDestroyed() && !KIOSK && win.isFullScreen() !== appFullscreen) win.setFullScreen(appFullscreen); }, 50);
-  });
+  const keepWindowFs = () => { const w = shellOf(contents); if (w && !KIOSK && w.isFullScreen() !== !!w.appFullscreen) w.setFullScreen(!!w.appFullscreen); };
+  contents.on('enter-html-full-screen', () => setTimeout(keepWindowFs, 0));
+  contents.on('leave-html-full-screen', () => setTimeout(keepWindowFs, 50));
   contents.on('will-attach-webview', (_ev, webPreferences, params) => {
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
     if (!/^https?:|^about:blank/.test(params.src || 'about:blank')) params.src = 'about:blank';
+    if (params.partition !== 'persist:browser' && params.partition !== PRIVATE_PARTITION) params.partition = 'persist:browser';
   });
 
   if (contents.getType() === 'webview') {
     // window.open / target=_blank -> open as a new tab in the shell.
     contents.setWindowOpenHandler(({ url }) => {
-      if (win) win.webContents.send(cfg.popups === 'block' ? 'popup-blocked' : 'open-tab', url);
+      sendTo(contents, cfg.popups === 'block' ? 'popup-blocked' : 'open-tab', url);
       return { action: 'deny' };
     });
     // Right-click (X on the controller) -> the shell draws its own big menu.
     contents.on('context-menu', (_ev, p) => {
-      if (win) win.webContents.send('context-menu', {
+      sendTo(contents, 'context-menu', {
         webContentsId: contents.id, linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType,
         selectionText: p.selectionText, isEditable: p.isEditable,
       });
@@ -270,8 +374,7 @@ const pendingPermissions = new Map();
 let permId = 0;
 const ALWAYS_OK = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
 
-function setupBrowserSession() {
-  const ses = browserSession();
+function setupBrowserSession(ses = browserSession()) {
 
   ses.webRequest.onBeforeRequest((details, cb) => {
     let u;
@@ -308,11 +411,12 @@ function setupBrowserSession() {
     const site = (cfg.sitePermissions[origin] || {})[permission];
     return site || cfg.perms[permission];
   };
-  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     let origin = '';
     try { origin = new URL(details.requestingUrl).origin; } catch {}
     const d = decide(permission, origin);
     if (d === 'allow') return callback(true);
+    const win = shellOf(wc);
     if (d === 'block' || !win) return callback(false);
     const id = ++permId;
     pendingPermissions.set(id, callback);
@@ -321,9 +425,10 @@ function setupBrowserSession() {
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => decide(permission, requestingOrigin) === 'allow');
 
   // Downloads: save straight to the Downloads folder (or ask), report progress to the shell.
-  let dlId = 0;
-  ses.on('will-download', (_e, item) => {
-    const id = ++dlId;
+  // ids stay unique across restarts and sessions (the shell keeps old downloads in its list)
+  ses.on('will-download', (_e, item, wc) => {
+    const win = shellOf(wc) || BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+    const id = Date.now() * 100 + (++dlSeq % 100);
     downloadItems.set(id, item);
     if (cfg.blockRiskyDownloads !== false && RISKY_EXT.has(path.extname(item.getFilename()).toLowerCase())) {
       item.cancel();
@@ -332,7 +437,7 @@ function setupBrowserSession() {
     }
     if (!cfg.askDownload) item.setSavePath(uniquePath(app.getPath('downloads'), item.getFilename()));
     const report = (state) => {
-      if (!win) return;
+      if (!win || win.isDestroyed()) return;
       win.webContents.send('download', {
         id, state: state || item.getState(), filename: path.basename(item.getSavePath() || item.getFilename()),
         url: item.getURL(), path: item.getSavePath(), received: item.getReceivedBytes(), total: item.getTotalBytes(),
@@ -347,6 +452,7 @@ function setupBrowserSession() {
 }
 
 const downloadItems = new Map();
+let dlSeq = 0;
 function uniquePath(dir, name) {
   const ext = path.extname(name), base = path.basename(name, ext);
   let p = path.join(dir, name);
@@ -375,15 +481,41 @@ ipcMain.handle('clear-data', async (_e, what) => {
 ipcMain.handle('versions', () => ({ app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron }));
 
 // The window's real state is the truth, so a toggle always flips what the user sees.
-function toggleAppFullscreen() {
+function toggleAppFullscreen(win) {
   if (!win || win.isDestroyed() || KIOSK) return;
-  appFullscreen = !win.isFullScreen();
-  win.setFullScreen(appFullscreen);
+  win.appFullscreen = !win.isFullScreen();
+  win.setFullScreen(win.appFullscreen);
 }
-ipcMain.handle('toggle-fullscreen', toggleAppFullscreen);
+ipcMain.handle('toggle-fullscreen', e => toggleAppFullscreen(senderWin(e)));
 ipcMain.handle('quit', () => app.quit());
-ipcMain.handle('titlebar-colors', (_e, color, symbolColor) => {
-  try { if (win && !win.isDestroyed() && win.setTitleBarOverlay) win.setTitleBarOverlay({ color, symbolColor, height: 42 }); } catch {}
+ipcMain.handle('close-window', e => { const w = senderWin(e); if (w) w.close(); });
+ipcMain.handle('new-window', (_e, priv) => { createWindow({ private: !!priv }); });
+// Minimise / maximise / close for the controller cursor (the OS draws these buttons, so the shell can't click them itself).
+ipcMain.handle('window-control', (e, what) => {
+  const w = senderWin(e);
+  if (!w) return;
+  if (what === 'minimize') w.minimize();
+  else if (what === 'maximize') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
+  else if (what === 'close') w.close();
+});
+// Task manager: memory and CPU of each tab's process, plus the whole browser.
+ipcMain.handle('task-metrics', (_e, ids) => {
+  const metrics = app.getAppMetrics();
+  const byPid = new Map(metrics.map(m => [m.pid, m]));
+  const mem = m => (m && m.memory ? m.memory.workingSetSize : 0), cpu = m => (m && m.cpu ? m.cpu.percentCPUUsage : 0);
+  const tabs = {};
+  for (const id of ids || []) {
+    const wc = webContents.fromId(id);
+    if (!wc || wc.isDestroyed()) continue;
+    const m = byPid.get(wc.getOSProcessId());
+    if (m) tabs[id] = { pid: m.pid, mem: mem(m), cpu: cpu(m) };
+  }
+  const sum = list => list.reduce((a, m) => ({ mem: a.mem + mem(m), cpu: a.cpu + cpu(m) }), { mem: 0, cpu: 0 });
+  return { tabs, total: sum(metrics), browser: sum(metrics.filter(m => m.type === 'Browser')), gpu: sum(metrics.filter(m => m.type === 'GPU')) };
+});
+ipcMain.handle('titlebar-colors', (e, color, symbolColor) => {
+  const win = senderWin(e);
+  try { if (win && win.setTitleBarOverlay) win.setTitleBarOverlay({ color, symbolColor, height: 42 }); } catch {}
 });
 ipcMain.handle('cache-size', () => browserSession().getCacheSize());
 ipcMain.handle('tracker-count', () => trackersBlocked);

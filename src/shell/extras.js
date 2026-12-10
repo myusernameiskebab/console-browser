@@ -132,7 +132,7 @@ let lastRemember = false;
 // Returns true when closing the last tab was handled here (asked, or the app closes).
 function lastTabGuard() {
   if (settings.lastTabClose === 'keep') { toast('This is the last tab'); return true; }
-  if (settings.lastTabClose === 'close') { window.host.quit(); return true; }
+  if (settings.lastTabClose === 'close') { window.host.closeWindow(); return true; }
   lastRemember = false;
   $('#lastclose-remember').classList.remove('on');
   openOverlay('lastclose');
@@ -141,7 +141,7 @@ function lastTabGuard() {
 }
 Object.assign(actions, {
   lastremember() { lastRemember = !lastRemember; $('#lastclose-remember').classList.toggle('on', lastRemember); },
-  lastclose() { if (lastRemember) setSetting('lastTabClose', 'close'); window.host.quit(); },
+  lastclose() { if (lastRemember) setSetting('lastTabClose', 'close'); window.host.closeWindow(); },
   lastcancel() { if (lastRemember) { setSetting('lastTabClose', 'keep'); toast('Remembered. Change it in Settings > Tabs and browsing'); } closeOverlay(); },
   guideclose() { closeOverlay(); },
 });
