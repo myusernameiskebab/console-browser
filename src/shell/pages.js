@@ -1,4 +1,4 @@
-/* Console Browser — Settings, History and Downloads pages, permission prompts.
+/* Glass Frame — Settings, History and Downloads pages, permission prompts.
  * Loaded after app.js; uses its helpers ($, $$, state, navigate, newTab, toast...). */
 'use strict';
 
@@ -368,14 +368,14 @@ function settingsRows(cat) {
       act('Open downloads folder', '', () => window.host.downloadOpenFolder());
       break;
     case 'System':
-      act('Restart Console Browser', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
+      act('Restart Glass Frame', restartNeeded ? 'Needed to apply changes' : '', () => window.host.relaunch());
       break;
     case 'Reset settings':
       act('Restore settings to their default values', '', () => { localStorage.removeItem('settings'); toast('Settings reset. Restarting…'); setTimeout(() => location.reload(), 800); });
       act('Reset favorites to defaults', '', () => { state.favorites = DEFAULT_FAVORITES.slice(); save('favorites', state.favorites); renderTiles(); toast('Favorites reset'); });
       break;
-    case 'About Console Browser':
-      act('Console Browser', aboutText, () => {});
+    case 'About Glass Frame':
+      act('Glass Frame', aboutText, () => {});
       act('Built on Electron and Chromium', 'Open source components', () => {});
       break;
   }
@@ -456,7 +456,7 @@ function activateSettingRow(el) {
   const key = el.dataset.setting;
   if (key.startsWith('action:')) return el._run && el._run();
   const def = SETTING_DEFS.find(d => d[1] === key);
-  if (def[3] === 'na') return toast(`${def[2]}: not available in Console Browser yet`);
+  if (def[3] === 'na') return toast(`${def[2]}: not available in Glass Frame yet`);
   if (def[3] === 'text' || def[3] === 'name') return openOsk('setting:' + key, settings[key], def[2]);
   cycleSetting(key);
   renderSettingsPage();
@@ -469,7 +469,7 @@ function onSettingChanged(key, value) {
   if (key === 'bookmarksBar' || key === 'lastTabClose') render();
   if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
-  if (key === 'hwAccel') { restartNeeded = true; toast('Restart Console Browser to apply (Settings → System)'); }
+  if (key === 'hwAccel') { restartNeeded = true; toast('Restart Glass Frame to apply (Settings → System)'); }
 }
 
 /* ================================================================ permission prompt */

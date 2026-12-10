@@ -1,4 +1,4 @@
-/* Console Browser shell: tab strip, toolbar, start + welcome pages, focus
+/* Glass Frame shell: tab strip, toolbar, start + welcome pages, focus
  * navigation, gamepad input, virtual cursor, right-click menu, OSK. */
 'use strict';
 
@@ -289,7 +289,7 @@ const actions = {
   fullscreen() { closeOverlay(); window.host.toggleFullscreen(); },
   quit() {
     if (settings.confirmCloseTabs && state.tabs.length > 1 && state.overlay !== 'confirm') {
-      $('#confirm-text').textContent = `Close ${state.tabs.length} tabs and exit Console Browser?`;
+      $('#confirm-text').textContent = `Close ${state.tabs.length} tabs and exit Glass Frame?`;
       return openOverlay('confirm');
     }
     window.host.quit();

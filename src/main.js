@@ -1,4 +1,4 @@
-// Console Browser — main process.
+// Glass Frame — main process.
 // One fullscreen window hosts the "shell" UI (src/shell). Web pages live in
 // <webview> tags inside the shell so overlays (cursor, keyboard, tab switcher)
 // can draw on top of them.
@@ -10,6 +10,17 @@ const args = process.argv.slice(1);
 const KIOSK = args.includes('--kiosk');
 const WINDOWED = args.includes('--windowed');
 const SCREENSHOT = (args.find(a => a.startsWith('--screenshot=')) || '').split('=')[1];
+
+// The app was called "Console Browser" before it became Glass Frame. Keep using
+// the old profile folder (history, bookmarks, settings, extensions) if there is one.
+{
+  const appData = app.getPath('appData');
+  const oldProfile = path.join(appData, 'Console Browser');
+  const isDefault = path.resolve(app.getPath('userData')) === path.resolve(appData, 'Glass Frame');
+  if (isDefault && fs.existsSync(oldProfile) && !fs.existsSync(path.join(appData, 'Glass Frame'))) {
+    app.setPath('userData', oldProfile);
+  }
+}
 
 // Gamepads must keep working when the window is in the background on some
 // Linux compositors, and we never want throttling of the input loop.
@@ -111,7 +122,7 @@ function createWindow(opts = {}) {
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#1f1f1f', symbolColor: '#f2f2f2', height: 42 },
     show: false,
-    title: 'Console Browser',
+    title: 'Glass Frame',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

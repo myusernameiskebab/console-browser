@@ -1,4 +1,4 @@
-/* Console Browser — Chrome keyboard shortcuts and the features behind them:
+/* Glass Frame — Chrome keyboard shortcuts and the features behind them:
  * window buttons for the controller cursor, reopen closed tab, find bar,
  * task manager, bookmarks manager, clear browsing data, private window badge.
  * Loaded last (after extras.js). */
@@ -319,6 +319,6 @@ window.addEventListener('storage', e => {
 
 if (PRIVATE) {
   document.body.classList.add('private');
-  document.title = 'Console Browser (Private)';
+  document.title = 'Glass Frame (Private)';
   $('#private-badge').hidden = false;
 }

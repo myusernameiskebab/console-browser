@@ -1,4 +1,4 @@
-/* Console Browser — bookmarks bar, last-tab popup, controller guide popup, themes.
+/* Glass Frame — bookmarks bar, last-tab popup, controller guide popup, themes.
  * Loaded after settings.js, app.js and pages.js. */
 'use strict';
 

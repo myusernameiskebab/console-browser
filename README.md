@@ -1,43 +1,71 @@
-# Console Browser (prototype)
+# Glass Frame
 
-A controller-first, couch-readable web browser inspired by the console browsing
-experience, for **Windows and Linux**, built on Chromium via **Electron**.
+A web browser you can drive with a game controller, for **Windows and Linux**,
+built on Chromium (via **Electron**).
 
-## Run
+## Why Glass Frame exists
 
-Needs Node.js 20+.
+Glass Frame was made for setups where a controller is the main way you use the
+PC, for example **Xbox mode on Windows** (the full screen, controller-first
+experience) or a PC hooked up to a TV. Regular desktop browsers expect a mouse
+and keyboard. Glass Frame supports a controller **natively** as a way to
+navigate: a stick-driven cursor, D-pad focus between buttons, an on-screen
+keyboard, tab switching on the bumpers, and large, couch-readable menus. A
+mouse and keyboard still work too, with the usual Chrome shortcuts.
+
+## Before you start: please read
+
+- **Extensions are not really supported.** There is no extension store and no
+  toolbar buttons or popups. You can load some unpacked Chrome-style
+  extensions by hand (see [Extensions](#extensions)), but many will not work.
+- **Some features are experimental.** This is an early prototype. Things can
+  break, change or be missing.
+- **Any bug can be reported.** See [Reporting bugs](#reporting-bugs).
+
+## Run it
+
+Needs [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash
 npm install
-npm start               # fullscreen
-npm run start:windowed  # in a window (handy while developing)
-npm run start:kiosk     # kiosk mode: fullscreen, no way to leave except Menu > Exit
+npm run start:windowed  # in a window (recommended while trying it out)
+npm start               # full screen
+npm run start:kiosk     # kiosk mode: full screen, leave only via Menu > Exit
 ```
 
 Plug in an Xbox (or any XInput / "standard mapping") controller and press any
-button so Chromium exposes it.
+button so it is detected.
 
-## Controls
+## Controller
 
-| Controller | What it does | Keyboard fallback |
-|---|---|---|
-| Left stick | Move the cursor on web pages, move focus in menus. Push past the top of the page to reach the toolbar and tabs | – |
-| D-pad | Move focus between buttons/tiles (on pages: up/down scroll) | Arrow keys |
-| A | Select / click. **Hold A** to hold the left mouse button (drag, select text) | Enter |
-| B | Back / close | Esc |
-| X | Right-click menu on pages; close a focused tab; remove a focused favorite; backspace on keyboard | – |
-| Y | Address bar; space on keyboard | F6 |
-| LT / RT | Zoom out / in (LT is Shift on the keyboard) | `-` / `=` |
-| Right stick | Scroll | – |
-| LB / RB | Previous / next tab | `[` / `]` |
-| View | Full screen on/off | F11 |
-| Menu | Menu (new/close tab, favorites, zoom, cursor speed, extensions, guide); Enter on keyboard | F3 |
+| Button | What it does |
+|---|---|
+| Left stick | Move the cursor (web pages, tabs, toolbar, menus) |
+| Right stick | Scroll |
+| D-pad | Move focus between buttons and tiles |
+| A | Select / click. Hold A to drag or select text |
+| B | Back / close |
+| X | Right-click menu on pages; close a focused tab; backspace on the keyboard |
+| Y | Address bar; space on the keyboard |
+| LB / RB | Previous / next tab |
+| LT / RT | Zoom out / in |
+| View | Full screen on / off |
+| Menu | Open the menu |
+| L3 (press the left stick) | Show or hide the controller guide |
 
-Cursor speed (Slow / Medium / Fast, default Medium) is in the ⋯ menu.
+PlayStation controllers work as well; button names on screen switch to
+✕ ○ □ △ automatically.
 
-Clicking a text field on a web page opens the on-screen keyboard automatically.
+## Keyboard and mouse
 
-## Controllers
+Most Chrome keyboard shortcuts work, for example Ctrl+T (new tab), Ctrl+W
+(close tab), Ctrl+Shift+T (reopen closed tab), Ctrl+Tab (next tab), Ctrl+L
+(address bar), Ctrl+F (find), Ctrl+D (bookmark), Ctrl+H (history), Ctrl+J
+(downloads), Ctrl+, (settings), Ctrl+R / F5 (reload), Ctrl+ + / - / 0 (zoom)
+and F11 (full screen). The full list is in Settings → Tabs and browsing →
+Keyboard shortcuts.
+
+## More about controllers
 
 Xbox, PlayStation (DualSense, DualShock 4) and other "standard mapping"
 controllers work. Button names on screen switch to ✕ ○ □ △ / L1 R1 L2 R2
@@ -86,7 +114,7 @@ row: press A to switch to the next option.
 - Languages: preferred language sent to websites, spell check
 - Downloads: ask where to save, open PDFs in the browser, open folder
 - System: hardware acceleration (Automatic / On / Off), restart
-- Reset settings, About Console Browser
+- Reset settings, About Glass Frame
 
 The controller cursor works everywhere: web pages, the tab strip, the toolbar
 and the Start / Settings / History / Downloads pages. A clicks whatever is
@@ -164,9 +192,41 @@ npm run dist:win     # NSIS installer + portable .exe  (run on Windows)
   browser UI, then inside a web page), checks the window buttons for the controller cursor and the
   download bubble, with a throwaway profile: `npx electron test/shortcuts.js`.
 
-## Known gaps (prototype)
+## Reporting bugs
 
-- Not yet tested with a physical controller on Windows/Linux.
-- No history, downloads UI, settings page or per-site zoom yet.
-- Default search engine is DuckDuckGo (`SEARCH_URL` in `src/shell/app.js`).
-- DRM video (Netflix etc.) needs Widevine, which stock Electron doesn't ship.
+Found something broken? Please open an issue at
+<https://github.com/myusernameiskebab/console-browser/issues> and include:
+
+- what you did and what happened,
+- Windows or Linux, and which controller (if any),
+- a screenshot if it helps.
+
+## Known gaps
+
+- DRM video (Netflix etc.) needs Widevine, which stock Electron does not ship.
+- Extension support is partial (see above).
+- Search suggestions, safe browsing and tab previews are not available yet.
+
+## Português
+
+**Glass Frame** é um navegador para **Windows e Linux**, baseado no Chromium
+(Electron), que se controla com um comando de consola.
+
+**Porquê:** foi criado para quando usas, por exemplo, o **modo Xbox no
+Windows** (ou um PC ligado à TV), onde precisas de um navegador que suporte
+**nativamente** o comando como forma de navegação: cursor no analógico,
+foco com o D-pad, teclado no ecrã, trocar de separador com LB / RB e menus
+grandes, fáceis de ler no sofá. Rato e teclado também funcionam, com os
+atalhos do Chrome.
+
+**Importante:**
+
+- **Sem suporte para extensões** (só suporte parcial a extensões
+  descompactadas, colocadas à mão; muitas não funcionam).
+- **Algumas funcionalidades são experimentais.** É um protótipo.
+- **Qualquer bug pode ser reportado** em
+  <https://github.com/myusernameiskebab/console-browser/issues>
+  (diz o que fizeste, o que aconteceu, o sistema e o comando que usas).
+
+**Como correr:** instala o Node.js 20+, depois `npm install` e
+`npm run start:windowed` (ou `npm start` para ecrã inteiro).

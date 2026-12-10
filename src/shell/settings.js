@@ -1,4 +1,4 @@
-/* Console Browser — settings model. Loaded before app.js.
+/* Glass Frame — settings model. Loaded before app.js.
  * Every setting is a row the controller can change with A (cycles options). */
 'use strict';
 
@@ -47,7 +47,7 @@ const SETTINGS_CATEGORIES = [
   ['Downloads', '⬇'],
   ['System', '💻'],
   ['Reset settings', '↺'],
-  ['About Console Browser', 'ⓘ'],
+  ['About Glass Frame', 'ⓘ'],
 ];
 
 // Sub-headings inside a category, in order. A setting's category is written 'Category › Group'.
@@ -57,11 +57,11 @@ const SETTINGS_GROUPS = {
   'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media'],
 };
 const SETTINGS_GROUP_NOTES = {
-  'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Console Browser blocks known trackers as you browse.',
+  'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Glass Frame blocks known trackers as you browse.',
   'Browsing data': 'Manage your cookies, history, cache and website data.',
-  'History': 'Choose what Console Browser remembers when you close it.',
+  'History': 'Choose what Glass Frame remembers when you close it.',
   'HTTPS-Only Mode': 'Only use secure (https) connections to websites, except for the sites you allow.',
-  'Proxy': 'Configure how Console Browser connects to the internet. Changing this may cause connection issues.',
+  'Proxy': 'Configure how Glass Frame connects to the internet. Changing this may cause connection issues.',
   'Additional search engines': 'Type a shortcut in the address bar before your search, for example "@wikipedia consoles" or "% youtube".',
   'Search suggestions': 'Suggestions while typing in the address bar are not built yet.',
 };
@@ -74,8 +74,8 @@ const SETTING_DEFS = [
   ['Profiles', 'profileName', 'Profile name', 'name', ''],
 
   ['Privacy and security › Tracking protection', 'tracking', 'Enhanced tracking protection', [['standard', 'Standard'], ['strict', 'Strict (blocks more, may break some sites)'], ['off', 'Off']], 'standard'],
-  ['Privacy and security › Browsing data', 'clearCookiesOnExit', 'Delete cookies and site data when Console Browser closes', OFF_ON, false],
-  ['Privacy and security › History', 'historyMode', 'Console Browser will', [['remember', 'Remember history'], ['session', 'Clear history when closing'], ['never', 'Never remember history']], 'remember'],
+  ['Privacy and security › Browsing data', 'clearCookiesOnExit', 'Delete cookies and site data when Glass Frame closes', OFF_ON, false],
+  ['Privacy and security › History', 'historyMode', 'Glass Frame will', [['remember', 'Remember history'], ['session', 'Clear history when closing'], ['never', 'Never remember history']], 'remember'],
   ['Privacy and security › Additional protections', 'dnt', 'Tell websites not to sell or share my data (GPC + Do Not Track)', ON_OFF, true],
   ['Privacy and security › Additional protections', 'doh', 'DNS over HTTPS', [['auto', 'Default protection (when available)'], ['secure', 'Max protection (always, Cloudflare)'], ['off', 'Off']], 'auto'],
   ['Privacy and security › HTTPS-Only Mode', 'httpsOnly', 'HTTPS-Only Mode', [[false, "Don't enable"], [true, 'Enable in all tabs']], false],
@@ -104,7 +104,7 @@ const SETTING_DEFS = [
   ['Appearance', 'tabClose', 'Show close button on tabs', [['all', 'All tabs'], ['active', 'Active tab only']], 'all'],
   ['Appearance', 'zoom', 'Default page zoom', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']], 1],
 
-  ['Start, home, and new tabs', 'startup', 'When Console Browser starts', [['restore', 'Reopen the tabs from last time'], ['start', 'Open a new tab'], ['page', 'Open a specific website']], 'restore'],
+  ['Start, home, and new tabs', 'startup', 'When Glass Frame starts', [['restore', 'Reopen the tabs from last time'], ['start', 'Open a new tab'], ['page', 'Open a specific website']], 'restore'],
   ['Start, home, and new tabs', 'startupUrl', 'Startup website', 'text', '', () => settings.startup === 'page'],
   ['Start, home, and new tabs', 'newTabPage', 'New tabs open', [['start', 'Start page'], ['url', 'A specific website'], ['blank', 'Blank page']], 'start'],
   ['Start, home, and new tabs', 'newTabUrl', 'New tab website', 'text', '', () => settings.newTabPage === 'url'],

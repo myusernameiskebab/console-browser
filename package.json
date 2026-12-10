@@ -1,8 +1,8 @@
 {
-  "name": "console-browser",
-  "productName": "Console Browser",
+  "name": "glass-frame",
+  "productName": "Glass Frame",
   "version": "0.1.0",
-  "description": "Controller-first, couch-friendly browser built on Chromium (Electron). Prototype.",
+  "description": "Controller-first, couch-friendly browser built on Chromium (Electron). Made for Xbox mode on Windows and other couch setups. Prototype.",
   "main": "src/main.js",
   "license": "MIT",
   "scripts": {
@@ -13,8 +13,8 @@
     "dist:win": "electron-builder --win nsis portable"
   },
   "build": {
-    "appId": "dev.consolebrowser.app",
-    "productName": "Console Browser",
+    "appId": "dev.glassframe.app",
+    "productName": "Glass Frame",
     "files": [
       "src/**/*",
       "package.json"
