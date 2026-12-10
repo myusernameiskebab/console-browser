@@ -1,7 +1,7 @@
 {
   "name": "glass-frame",
   "productName": "Glass Frame",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Controller-first, couch-friendly browser built on Chromium (Electron). Made for Xbox mode on Windows and other couch setups. Prototype.",
   "main": "src/main.js",
   "license": "MIT",
@@ -9,9 +9,9 @@
     "start": "electron .",
     "start:windowed": "electron . --windowed",
     "start:kiosk": "electron . --kiosk",
-    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never",
     "dist:win": "electron-builder --win nsis portable --publish never",
-    "release:win": "electron-builder --win nsis portable --publish always"
+    "release": "git push origin main --follow-tags"
   },
   "build": {
     "appId": "dev.glassframe.app",
@@ -40,6 +40,17 @@
         "nsis",
         "portable"
       ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Glass-Frame-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Glass-Frame-Portable-${version}.${ext}"
+    },
+    "appImage": {
+      "artifactName": "Glass-Frame-${version}.${ext}"
     }
   },
   "devDependencies": {
@@ -50,5 +61,9 @@
     "@ghostery/adblocker-electron": "^2.20.3",
     "electron-updater": "^6.8.11",
     "extract-zip": "^2.0.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/myusernameiskebab/console-browser.git"
   }
 }

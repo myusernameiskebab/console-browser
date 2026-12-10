@@ -635,16 +635,18 @@ ipcMain.handle('copy', (_e, text) => clipboard.writeText(String(text)));
 
 /* ---------------------------------------------------------------- updates
  * Three ways to update, picked by how Glass Frame was started:
- * - installer: installed copies (Setup) use electron-updater with GitHub Releases (package.json > build.publish),
- *   download a newer version in the background and install it when the app closes, or right away from Settings.
+ * - installer: the Windows Setup install and the Linux AppImage use electron-updater with GitHub Releases
+ *   (package.json > build.publish; .github/workflows/release.yml builds a release for every vX.Y.Z tag).
+ *   A newer version downloads in the background and installs when the app closes, or right away from
+ *   Settings (silent install, then Glass Frame opens again by itself).
  * - git: running from source in a git checkout (npm start). Fetches origin/main and counts new commits;
  *   "Update now" does a fast-forward pull, then a restart applies it.
- * - release: portable exe or Linux. Asks the GitHub API for the latest release and links to it
- *   (fails with a clear message while the repository is private).
+ * - release: portable exe or .deb. Asks the GitHub API for the latest release and links to it.
  * Settings > About > "Check for updates when Glass Frame starts" turns the automatic checks off. */
 const { execFile } = require('child_process');
 const APP_DIR = path.join(__dirname, '..');
-const CAN_UPDATE = app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR;
+// electron-updater can replace the NSIS install and an AppImage (APPIMAGE = its path), not the portable exe or a .deb.
+const CAN_UPDATE = app.isPackaged && ((process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR) || (process.platform === 'linux' && !!process.env.APPIMAGE));
 const UPD_MODE = CAN_UPDATE ? 'installer' : (!app.isPackaged && fs.existsSync(path.join(APP_DIR, '.git'))) ? 'git' : 'release';
 // status: idle | checking | none | available | downloading | updating | ready | error
 const APP_VERSION = require(path.join(APP_DIR, 'package.json')).version;   // app.getVersion() is Electron's when started oddly
@@ -690,7 +692,7 @@ async function releaseCheck(auto) {
   setUpd({ status: 'checking', error: '' });
   try {
     const r = await net.fetch('https://api.github.com/repos/myusernameiskebab/console-browser/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
-    if (r.status === 404) throw new Error('No public release found (the GitHub repository is private or has no releases yet)');
+    if (r.status === 404) throw new Error('No release on GitHub yet');
     if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
     const j = await r.json();
     if (!newer(j.tag_name, APP_VERSION)) return setUpd({ status: 'none', checked: Date.now() });
@@ -727,7 +729,7 @@ function setupUpdates() {
 ipcMain.handle('update-state', () => upd);
 ipcMain.handle('update-check', () => { checkForUpdates(false); return upd; });
 ipcMain.handle('update-install', () => {
-  if (UPD_MODE === 'installer' && upd.status === 'ready') return updater().quitAndInstall();
+  if (UPD_MODE === 'installer' && upd.status === 'ready') return updater().quitAndInstall(true, true);   // silent, then start again
   if (UPD_MODE === 'git' && upd.status === 'available') return gitPull();
   if (UPD_MODE === 'git' && upd.status === 'ready') { app.relaunch(); app.exit(0); }
   if (UPD_MODE === 'release' && upd.url) return shell.openExternal(upd.url);

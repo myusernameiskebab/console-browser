@@ -22,6 +22,22 @@ mouse and keyboard still work too, with the usual Chrome shortcuts.
   break, change or be missing.
 - **Any bug can be reported.** See [Reporting bugs](#reporting-bugs).
 
+## Download
+
+Get the latest version from
+[Releases](https://github.com/myusernameiskebab/console-browser/releases/latest):
+
+- **Windows:** `Glass-Frame-Setup-x.y.z.exe` installs it and keeps it up to date
+  by itself. `Glass-Frame-Portable-x.y.z.exe` runs without installing (no auto-updates).
+- **Linux:** `Glass-Frame-x.y.z.AppImage` (make it executable, then run it). It also
+  updates by itself.
+
+Updates download in the background and install when you close Glass Frame.
+Settings → About → Updates checks right away, and "Restart to update" installs
+and reopens it. A copy run from source updates itself with git from the same place.
+Windows SmartScreen may warn on first run because the installer isn't code-signed:
+choose More info → Run anyway.
+
 ## Run it
 
 Needs [Node.js](https://nodejs.org/) 20 or newer.
@@ -197,11 +213,20 @@ the folder, and it loads if it doesn't rely on Firefox-only APIs.
 - `main` – this Electron (Chromium) version
 - `firefox` – an experimental version that runs on real Firefox
 
-## Package installers
+## Package installers and releases
 
 ```bash
 npm run dist:linux   # AppImage + .deb  (run on Linux)
 npm run dist:win     # NSIS installer + portable .exe  (run on Windows)
+```
+
+To publish a release, bump the version and push the tag. GitHub Actions
+(`.github/workflows/release.yml`) builds Windows and Linux and publishes the
+release that installed copies update from:
+
+```bash
+npm version 0.3.0     # commit + tag v0.3.0
+npm run release       # push main and the tag
 ```
 
 ## How it works
@@ -278,3 +303,8 @@ atalhos do Chrome.
 
 **Como correr:** instala o Node.js 20+, depois `npm install` e
 `npm run start:windowed` (ou `npm start` para ecrã inteiro).
+
+**Transferir:** em [Releases](https://github.com/myusernameiskebab/console-browser/releases/latest)
+há o instalador para Windows (`Glass-Frame-Setup`) e o AppImage para Linux. Os dois
+atualizam-se sozinhos: a atualização é transferida em segundo plano e instalada quando
+fechas o Glass Frame (ou já, em Definições → Sobre → Atualizações).

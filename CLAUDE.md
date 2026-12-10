@@ -64,7 +64,7 @@ function name below and then Read with offset/limit. Don't read whole big files.
 
 ## Build / release
 - `npm run dist:win`: installer + portable exe in `dist/` (local only). `npm run dist:linux` must run on Linux.
-- `npm run release:win`: bump `version` in package.json first, needs `GH_TOKEN`. Uploads to GitHub Releases (`build.publish`). Installed copies auto-update via electron-updater (`setupUpdates` in main.js; About row in pages.js). The portable exe and `npm start` never update.
+- Release: `npm version x.y.z` then `npm run release` (pushes main + tag). `.github/workflows/release.yml` builds NSIS + portable (Windows) and AppImage (Linux) and publishes the GitHub Release. Installed Setup copies and AppImages auto-update via electron-updater (`setupUpdates` in main.js; About row in pages.js). The portable exe, .deb and `npm start` (git mode) never self-install.
 
 ## Run / test
 - `npm run start:windowed` (dev). `npm start` = full screen. `npm run start:kiosk`.
