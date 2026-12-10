@@ -36,6 +36,7 @@ const PERMISSION_OPTIONS = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block
 const SETTINGS_CATEGORIES = [
   ['Profiles', '👤'],
   ['Privacy and security', '🔒'],
+  ['Ad blocker', '🛑'],
   ['Search', '🔍'],
   ['Appearance', '🎨'],
   ['Tabs and browsing', '🗂'],
@@ -55,6 +56,7 @@ const SETTINGS_GROUPS = {
   'Privacy and security': ['Tracking protection', 'Browsing data', 'History', 'Additional protections', 'HTTPS-Only Mode', 'Proxy', 'Deceptive content and dangerous software', 'Certificates'],
   'Search': ['', 'Additional search engines', 'Search suggestions'],
   'Tabs and browsing': ['Browser layout', 'Tabs', 'Page navigation', 'Keyboard shortcuts', 'Media'],
+  'Ad blocker': ['', 'Filter lists', 'Allowed sites', 'About'],
 };
 const SETTINGS_GROUP_NOTES = {
   'Tracking protection': 'Sites use trackers to follow you online and show creepy ads. Glass Frame blocks known trackers as you browse.',
@@ -64,6 +66,8 @@ const SETTINGS_GROUP_NOTES = {
   'Proxy': 'Configure how Glass Frame connects to the internet. Changing this may cause connection issues.',
   'Additional search engines': 'Type a shortcut in the address bar before your search, for example "@wikipedia consoles" or "% youtube".',
   'Search suggestions': 'Suggestions while typing in the address bar are not built yet.',
+  'Filter lists': 'The same public lists uBlock Origin uses. Glass Frame downloads them and keeps them up to date; nothing about you or your browsing is sent anywhere.',
+  'Allowed sites': 'Ads are not blocked on these sites. On any site, open the menu (≡) and choose "Allow ads on this site".',
 };
 
 const ON_OFF = [[true, 'On'], [false, 'Off']];
@@ -83,6 +87,11 @@ const SETTING_DEFS = [
   ['Privacy and security › Proxy', 'proxyServer', 'Proxy server (host:port)', 'name', '', () => settings.proxyMode === 'manual'],
   ['Privacy and security › Deceptive content and dangerous software', 'safeBrowsing', 'Block dangerous and deceptive sites', 'na', null],
   ['Privacy and security › Deceptive content and dangerous software', 'blockRiskyDownloads', 'Block risky file types (.bat .cmd .scr .vbs .ps1 .hta .jar)', ON_OFF, true],
+
+  ['Ad blocker', 'adblock', 'Block ads', ON_OFF, true],
+  ['Ad blocker › Filter lists', 'adblockLists', 'Block', [['ads', 'Ads'], ['adstrack', 'Ads and trackers'], ['full', 'Ads, trackers and annoyances (cookie banners, pop-ups)']], 'adstrack', () => settings.adblock],
+  ['Ad blocker › Filter lists', 'adblockCosmetic', 'Hide ad boxes and empty ad spaces on pages', ON_OFF, true, () => settings.adblock],
+  ['Ad blocker › Filter lists', 'adblockAutoUpdate', 'Update filter lists automatically (every 4 days)', ON_OFF, true, () => settings.adblock],
 
   ['Search', 'search', 'Default search engine', Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v[0]]), 'ddg'],
   ['Search', 'showSearchTerms', 'Show search terms in the address bar on results pages', ON_OFF, true],
@@ -150,7 +159,8 @@ const settings = (() => {
   if (saved.clearOnExit && !('historyMode' in saved)) s.historyMode = 'session';
   if (s.theme === 'blue') s.theme = 'edge';
   s.httpsExceptions = saved.httpsExceptions || [];   // hosts allowed over plain http
-  s.sitePermissions = saved.sitePermissions || {};   // { origin: { permission: 'allow'|'block' } }
+  s.sitePermissions = saved.sitePermissions || {};
+  s.adblockAllow = saved.adblockAllow || [];         // sites where ads are not blocked   // { origin: { permission: 'allow'|'block' } }
   return s;
 })();
 
@@ -171,6 +181,8 @@ function mainSettings() {
     perms: { media: settings.perm_media, geolocation: settings.perm_geolocation, notifications: settings.perm_notifications,
       'clipboard-read': settings.perm_clipboard, midi: settings.perm_midi, midiSysex: settings.perm_midi },
     sitePermissions: settings.sitePermissions,
+    adblock: settings.adblock, adblockLists: settings.adblockLists, adblockCosmetic: settings.adblockCosmetic,
+    adblockAutoUpdate: settings.adblockAutoUpdate, adblockAllow: settings.adblockAllow,
   };
 }
 

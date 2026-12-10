@@ -90,6 +90,9 @@ row: press A to switch to the next option.
   clear on close / never), GPC + Do Not Track, DNS over HTTPS, HTTPS-Only Mode
   with exceptions, proxy (system / none / manual), block risky file types,
   certificates (opens the Windows certificate manager)
+- Ad blocker: on / off, what to block (ads / ads and trackers / ads,
+  trackers and annoyances such as cookie banners), hide leftover ad boxes,
+  automatic list updates, update now, and the sites where ads are allowed
 - Search: default engine (incl. Perplexity, Wikipedia), show search terms in
   the address bar, address bar shortcuts: @google @bing @ddg @perplexity
   @wikipedia, `*` favorites, `%` open tabs, `^` history, `>` actions
@@ -151,6 +154,30 @@ controller, focus a tab and press X).
 Other keyboard shortcuts: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address,
 Ctrl+R / F5 reload.
 
+## Ad blocker
+
+Glass Frame blocks ads itself, no extension needed. It uses the filter lists
+and anti-ad scriptlets of **uBlock Origin** (plus EasyList, EasyPrivacy and
+Peter Lowe's list) with the Ghostery adblocker engine, which understands
+uBlock Origin's filter syntax. It blocks ad and tracker requests, hides ad
+boxes on pages and runs uBlock Origin's scriptlets that defuse ad scripts.
+
+- Settings → **Ad blocker**: turn it on or off, pick the lists, update them,
+  manage the sites where ads are allowed.
+- Menu (≡) on any site → **Allow ads on this site** (shows how many requests
+  were blocked on the page) or **Block ads on this site**.
+- The lists are downloaded the first time (a few seconds) and refreshed every
+  4 days into `<profile>/adblock`. Nothing about you or your browsing is sent
+  anywhere; downloading the public lists is the only network use.
+
+Why not the uBlock Origin extension itself: it was built from source and
+loaded into Electron, but Electron lacks extension APIs it needs at start-up
+(`browserAction`, `webNavigation`, `contextMenus`, `privacy`), so its
+background page crashes and it blocks nothing.
+
+`test/adblock.js` loads real ad-heavy sites with the blocker on, with the site
+allowed and with it off (needs the internet): `npx electron test/adblock.js`.
+
 ## Extensions
 
 Menu → **Extensions** → **Open extensions folder**, put an unpacked extension
@@ -207,6 +234,24 @@ Found something broken? Please open an issue at
 - Extension support is partial (see above).
 - Search suggestions, safe browsing and tab previews are not available yet.
 
+## Credits and licenses
+
+Glass Frame's own code is MIT licensed. The ad blocker uses:
+
+- **uBlock Origin** filter lists and scriptlets, by Raymond Hill and
+  contributors, GPLv3: <https://github.com/gorhill/uBlock>,
+  <https://github.com/uBlockOrigin/uAssets>
+- **EasyList** and **EasyPrivacy**, by The EasyList authors, GPLv3 or
+  CC BY-SA 3.0: <https://easylist.to>
+- **Peter Lowe's** ad server list: <https://pgl.yoyo.org/adservers/>
+- **Ghostery adblocker** engine, MPL-2.0:
+  <https://github.com/ghostery/adblocker>
+
+The lists and scriptlets are downloaded at run time and are not part of this
+repository, so they keep their own licenses. If you ever bundle uBlock Origin's
+code or lists into Glass Frame itself, the combined work has to be distributed
+under the GPLv3. The same credits are in Settings → About Glass Frame.
+
 ## Português
 
 **Glass Frame** é um navegador para **Windows e Linux**, baseado no Chromium
@@ -221,6 +266,9 @@ atalhos do Chrome.
 
 **Importante:**
 
+- **Bloqueador de anúncios incluído** (Definições → Ad blocker), com as
+  listas de filtros do uBlock Origin. No menu (≡) de cada site podes
+  permitir os anúncios só nesse site.
 - **Sem suporte para extensões** (só suporte parcial a extensões
   descompactadas, colocadas à mão; muitas não funcionam).
 - **Algumas funcionalidades são experimentais.** É um protótipo.

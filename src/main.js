@@ -5,6 +5,7 @@
 const { app, BrowserWindow, ipcMain, clipboard, session, shell, screen, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const adblock = require('./adblock');
 
 const args = process.argv.slice(1);
 const KIOSK = args.includes('--kiosk');
@@ -307,6 +308,7 @@ let cfg = {
 ipcMain.handle('settings-changed', (_e, c) => {
   const netChanged = ['doh', 'proxyMode', 'proxyServer'].some(k => k in c && c[k] !== cfg[k]);
   cfg = Object.assign(cfg, c);
+  adblock.configure(cfg);
   applyLanguage();
   if (netChanged || !networkApplied) applyNetwork();
   if (c.hwAccel && c.hwAccel !== launchPrefs.hwAccel) { launchPrefs.hwAccel = c.hwAccel; saveLaunchPrefs(); }
@@ -386,6 +388,7 @@ let permId = 0;
 const ALWAYS_OK = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
 
 function setupBrowserSession(ses = browserSession()) {
+  adblock.setupSession(ses);
 
   ses.webRequest.onBeforeRequest((details, cb) => {
     let u;
@@ -397,6 +400,8 @@ function setupBrowserSession(ses = browserSession()) {
       const thirdParty = !details.referrer || siteOf(details.referrer) !== siteOf(details.url);
       if ((thirdParty || strict) && isTracker(u, strict)) { trackersBlocked++; return cb({ cancel: true }); }
     }
+    const ad = adblock.onBeforeRequest(details);
+    if (ad) return cb(ad);
     cb({});
   });
 
@@ -412,6 +417,7 @@ function setupBrowserSession(ses = browserSession()) {
     if ((cfg.thirdPartyCookies === 'block' || cfg.tracking === 'strict') && details.referrer && siteOf(details.referrer) !== siteOf(details.url) && details.responseHeaders) {
       for (const k of Object.keys(details.responseHeaders)) if (k.toLowerCase() === 'set-cookie') delete details.responseHeaders[k];
     }
+    adblock.onHeadersReceived(details, details.responseHeaders);
     cb({ responseHeaders: details.responseHeaders });
   });
 

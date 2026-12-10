@@ -342,6 +342,29 @@ function settingsRows(cat) {
       at('Certificates');
       act('Manage certificates', 'Opens your system certificate manager', () => window.host.openCertificates().then(err => err && toast(err)));
       break;
+    case 'Ad blocker':
+      act('Status', adblockStatusText(), () => refreshAdblock(true));
+      if (settings.adblock) {
+        at('Filter lists');
+        act('Update filter lists now', adblockUpdatedText(), async () => {
+          toast('Downloading filter lists…');
+          adblockInfo = await window.host.adblockUpdate();
+          toast(adblockInfo.error || 'Filter lists updated');
+          renderSettingsPage();
+        });
+      }
+      at('Allowed sites');
+      for (const h of settings.adblockAllow) act(h, 'A: block ads here again', () => { setAdblockAllowed(h, false); toast(`Blocking ads on ${h} again`); renderSettingsPage(); });
+      act('Add a site', settings.adblockAllow.length ? `${settings.adblockAllow.length} sites` : 'No sites yet', () => openPrompt('Allow ads on (for example example.com)', '', text => {
+        const h = hostOf(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text).toLowerCase();
+        if (!h || !/\./.test(h)) return toast('Type a site address, like example.com');
+        setAdblockAllowed(h, true); toast(`Ads allowed on ${h}`); renderSettingsPage();
+      }));
+      if (settings.adblockAllow.length) act('Clear the list', '', () => { settings.adblockAllow = []; saveSettings(); toast('Blocking ads on every site'); renderSettingsPage(); });
+      at('About');
+      act('Filter lists and scriptlets', 'uBlock Origin (GPLv3), EasyList and EasyPrivacy (GPLv3 / CC BY-SA), Peter Lowe', () => {});
+      act('Blocking engine', 'Ghostery adblocker (MPL-2.0)', () => {});
+      break;
     case 'Search':
       at('Additional search engines');
       act('How to use', 'Y address bar, then type e.g. "@wikipedia xbox"', () => actions.address());
@@ -377,6 +400,9 @@ function settingsRows(cat) {
     case 'About Glass Frame':
       act('Glass Frame', aboutText, () => {});
       act('Built on Electron and Chromium', 'Open source components', () => {});
+      act('Ad blocker filter lists and scriptlets', 'uBlock Origin by Raymond Hill and contributors (GPLv3)', () => {});
+      act('Ad blocker lists', 'EasyList, EasyPrivacy (GPLv3 / CC BY-SA 3.0), Peter Lowe\'s list', () => {});
+      act('Ad blocker engine', 'Ghostery adblocker (MPL-2.0)', () => {});
       break;
   }
   const order = SETTINGS_GROUPS[cat];
@@ -445,12 +471,56 @@ function renderSettingsPage() {
 function selectSettingsCat(cat) {
   settingsCat = cat; settingsQuery = '';
   if (cat === 'Privacy and security') refreshCacheSize();
+  if (cat === 'Ad blocker') refreshAdblock();
   renderSettingsPage();
   $('#settings-content').scrollTop = 0;
 }
 let aboutText = '';
 let restartNeeded = false;
 Promise.all([window.host.versions(), window.host.gpuInfo()]).then(([v, g]) => { aboutText = `Version ${v.app} · Chromium ${v.chrome} · GPU acceleration ${g.enabled ? 'on' : 'off'}`; });
+
+/* ---------------------------------------------------------------- ad blocker (main process: src/adblock.js) */
+let adblockInfo = null;
+function adblockSite(t = activeTab()) { return isWeb(t) && /^https?:/.test(t.url || '') ? hostOf(t.url).toLowerCase() : ''; }
+function adblockAllowed(h) { return !!h && settings.adblockAllow.some(a => h === a || h.endsWith('.' + a)); }
+function setAdblockAllowed(h, allow) {
+  settings.adblockAllow = settings.adblockAllow.filter(a => !(h === a || h.endsWith('.' + a)));
+  if (allow) settings.adblockAllow.push(h);
+  saveSettings();
+}
+function refreshAdblock(toastIt) {
+  window.host.adblockStatus(0).then(s => {
+    adblockInfo = s;
+    if (toastIt) toast(adblockStatusText());
+    if (s.loading && settingsCat === 'Ad blocker') setTimeout(refreshAdblock, 1500);
+    if (activeTab().page === 'settings' && settingsCat === 'Ad blocker') renderSettingsPage();
+  });
+}
+function adblockStatusText() {
+  const s = adblockInfo;
+  if (!settings.adblock) return 'Off';
+  if (!s) return '…';
+  if (!s.ready) return s.loading ? 'Downloading filter lists…' : (s.error || 'Starting…');
+  return `On · ${s.blockedTotal.toLocaleString()} ads and trackers blocked since start`;
+}
+function adblockUpdatedText() {
+  const s = adblockInfo;
+  if (!s || !s.updated) return s && s.loading ? 'Downloading…' : '';
+  const h = Math.round((Date.now() - s.updated) / 3600e3);
+  const ago = h < 1 ? 'less than an hour ago' : h < 48 ? `${h} hours ago` : `${Math.round(h / 24)} days ago`;
+  return `${s.filters.toLocaleString()} filters · updated ${ago}${s.error ? ' · ' + s.error : ''}`;
+}
+// The menu row: how many ads were blocked on this page, and allow / block ads on this site.
+async function renderAdblockMenu() {
+  const b = $('#menu-adblock'); if (!b) return;
+  const t = activeTab(), h = adblockSite(t);
+  if (!settings.adblock) { b.textContent = 'Ad blocker is off: turn it on'; return; }
+  if (!h) { b.textContent = 'Ad blocker is on'; return; }
+  if (adblockAllowed(h)) { b.textContent = `Block ads on this site`; return; }
+  b.textContent = 'Allow ads on this site';
+  const s = await window.host.adblockStatus(t.view && t.ready ? t.view.getWebContentsId() : 0);
+  if (s.blockedOnPage) b.textContent = `Allow ads on this site (${s.blockedOnPage} blocked)`;
+}
 
 function activateSettingRow(el) {
   const key = el.dataset.setting;
@@ -469,6 +539,7 @@ function onSettingChanged(key, value) {
   if (key === 'bookmarksBar' || key === 'lastTabClose') render();
   if (['theme', 'tabClose', 'cursorStyle', 'cursorSize', 'profileName'].includes(key)) applyAppearance();
   if (key === 'cursorSpeed') { renderSpeed(); }
+  if (key.startsWith('adblock')) refreshAdblock();
   if (key === 'hwAccel') { restartNeeded = true; toast('Restart Glass Frame to apply (Settings → System)'); }
 }
 

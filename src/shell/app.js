@@ -249,7 +249,7 @@ const actions = {
   welcome() { openGuide(); },
   sidebar() { setSetting('tabLayout', settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical'); render(); },
   address() { openOsk('address', isWeb() ? activeTab().url : ''); },
-  menu() { openSideMenu('menu'); },
+  menu() { renderAdblockMenu(); openSideMenu('menu'); },
   hub() { renderHub(); openSideMenu('hub'); },
   newtab() { closeOverlay(); newTab(newTabTarget()); },
   closetab() { closeOverlay(); closeTab(state.active); },
@@ -265,6 +265,16 @@ const actions = {
     toast('Added to favorites');
   },
   zoomreset() { closeOverlay(); setZoom(1); },
+  adblocksite() {
+    const t = activeTab(), h = adblockSite(t);
+    closeOverlay();
+    if (!settings.adblock) { setSetting('adblock', true); if (t.view && t.ready && isWeb(t)) t.view.reload(); return toast('Ad blocker on'); }
+    if (!h) return toast('Open a website first');
+    const was = adblockAllowed(h);
+    setAdblockAllowed(h, !was);
+    toast(was ? `Blocking ads on ${h} again` : `Ads allowed on ${h}`);
+    if (t.view && t.ready) t.view.reload();
+  },
   settings() { openInternal('settings'); },
   history() { openInternal('history'); },
   downloads() { openInternal('downloads'); },

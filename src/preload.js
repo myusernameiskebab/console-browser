@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('host', {
   openCertificates: () => ipcRenderer.invoke('open-certificates'),
   cacheSize: () => ipcRenderer.invoke('cache-size'),
   trackerCount: () => ipcRenderer.invoke('tracker-count'),
+  adblockStatus: (wcId) => ipcRenderer.invoke('adblock-status', wcId),
+  adblockUpdate: () => ipcRenderer.invoke('adblock-update'),
   onShortcut: (cb) => ipcRenderer.on('shortcut', (_e, act) => cb(act)),
   onWindowState: (cb) => ipcRenderer.on('window-state', (_e, s) => cb(s)),
   windowControl: (what) => ipcRenderer.invoke('window-control', what),
