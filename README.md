@@ -52,6 +52,15 @@ npm run start:kiosk     # kiosk mode: full screen, leave only via Menu > Exit
 Plug in an Xbox (or any XInput / "standard mapping") controller and press any
 button so it is detected.
 
+### Steam
+
+Add the installed `Glass Frame.exe` (or the AppImage on Linux) to Steam with
+**Add a Game > Add a Non-Steam Game**, not `npm start`. Turn the Steam overlay on
+in Steam > Settings > In Game. Glass Frame notices that Steam launched it and
+switches on what the overlay needs (GPU in the main process, continuous repaint).
+If the overlay still doesn't show, add `--steam` to the launch options in the
+game's Properties.
+
 ## Controller
 
 | Button | What it does |
@@ -303,6 +312,12 @@ atalhos do Chrome.
 
 **Como correr:** instala o Node.js 20+, depois `npm install` e
 `npm run start:windowed` (ou `npm start` para ecrã inteiro).
+
+**Steam:** adiciona o `Glass Frame.exe` instalado (ou o AppImage no Linux) com
+**Adicionar um jogo > Adicionar um jogo não-Steam** e liga o overlay do Steam
+(Definições > Em jogo). O Glass Frame percebe que foi aberto pelo Steam e ativa o
+que o overlay precisa. Se o overlay não aparecer, põe `--steam` nas opções de
+arranque (Propriedades do jogo).
 
 **Transferir:** em [Releases](https://github.com/myusernameiskebab/console-browser/releases/latest)
 há o instalador para Windows (`Glass-Frame-Setup`) e o AppImage para Linux. Os dois

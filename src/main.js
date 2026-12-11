@@ -28,6 +28,15 @@ const SCREENSHOT = (args.find(a => a.startsWith('--screenshot=')) || '').split('
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
+// Steam overlay (added to Steam as a non-Steam game). Steam only hooks the process
+// it launched, but Chromium draws in a separate GPU process, so move the GPU into
+// the main process. Only when Steam launched us (or --steam / --in-process-gpu):
+// a GPU crash then takes the whole app down. The overlay also needs fresh frames
+// to draw on, so the window repaints continuously while focused (see createWindow).
+const STEAM = args.includes('--steam') || args.includes('--in-process-gpu') ||
+  ['SteamGameId', 'SteamOverlayGameId', 'SteamAppId', 'SteamClientLaunch'].some(k => process.env[k]);
+if (STEAM) app.commandLine.appendSwitch('in-process-gpu');
+
 // Each window remembers the full screen the user chose (win.appFullscreen: View
 // button / F11 / startup). A page's video going full screen must not change it:
 // the video fills the app window instead.
@@ -155,6 +164,11 @@ function createWindow(opts = {}) {
   });
   // Zoom keys / Ctrl+wheel never zoom the browser's own UI, only pages (the shell handles them).
   win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  // Steam overlay draws on each presented frame; an idle page presents none, so the
+  // overlay (Shift+Tab) wouldn't appear until something moved. ~60 fps, focused only.
+  if (STEAM) {
+    const tick = setInterval(() => { if (win.isDestroyed()) clearInterval(tick); else if (win.isFocused()) win.webContents.invalidate(); }, 16);
+  }
   const sendState = () => { if (!win.isDestroyed()) win.webContents.send('window-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() }); };
   ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore'].forEach(ev => win.on(ev, sendState));
   win.webContents.on('did-finish-load', sendState);
